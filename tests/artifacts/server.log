@@ -1,0 +1,63 @@
+INFO:     Started server process [49514]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8080 (Press CTRL+C to quit)
+Digitwin 油站 SR 对比工作台 (v3.14) 已启动: http://127.0.0.1:8080
+INFO:     127.0.0.1:59886 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59894 - "GET /index.html HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59894 - "GET /api/scenes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59894 - "GET /scenes/scene-couche-tard.json?t=1796126722485 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59894 - "GET /videos/3777657-hd_1280_720_60fps.mp4 HTTP/1.1" 206 Partial Content
+INFO:     127.0.0.1:59931 - "GET /v3.12-preview.html HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59982 - "GET /videos/3777657-hd_1280_720_60fps.mp4 HTTP/1.1" 206 Partial Content
+INFO:     127.0.0.1:60213 - "GET /live-m3u8.html HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60218 - "GET /videos/3777657-hd_1280_720_60fps.mp4 HTTP/1.1" 206 Partial Content
+INFO:     127.0.0.1:60213 - "POST /api/live/connect HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/frame0.jpg?t=1796126783466 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60219 - "GET /api/live/27d1b1efa2/preview.mjpg HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "POST /api/live/27d1b1efa2/calibrate HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "POST /api/live/27d1b1efa2/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "POST /api/live/27d1b1efa2/start HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "POST /api/live/27d1b1efa2/disconnect HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60213 - "GET /api/live/27d1b1efa2/state HTTP/1.1" 404 Not Found
+[ WARN:0@75.773] global cap.cpp:214 open VIDEOIO(FFMPEG): backend is generally available but can't be used to capture by name
+INFO:     127.0.0.1:60213 - "POST /api/live/connect HTTP/1.1" 502 Bad Gateway
+[ WARN:0@75.924] global cap.cpp:214 open VIDEOIO(FFMPEG): backend is generally available but can't be used to capture by name
+INFO:     127.0.0.1:60213 - "POST /api/live/connect HTTP/1.1" 502 Bad Gateway
+[ WARN:0@76.085] global cap.cpp:214 open VIDEOIO(FFMPEG): backend is generally available but can't be used to capture by name
+INFO:     127.0.0.1:60213 - "POST /api/live/connect HTTP/1.1" 502 Bad Gateway
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [49514]

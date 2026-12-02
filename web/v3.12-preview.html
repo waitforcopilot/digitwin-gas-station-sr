@@ -1,0 +1,1515 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>Digitwin 油站 SR 对比工作台（v3.12 真实白天穹顶 + 方位太阳 + 天气仿真版）</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0b1322; color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      overflow: hidden; user-select: none;
+    }
+    #canvas-wrap { position: fixed; inset: 0; }
+    .panel {
+      background: rgba(10, 16, 28, 0.84);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .hud-top {
+      position: fixed; top: 14px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 15; gap: 10px; flex-wrap: wrap;
+    }
+    .hud-top > * { pointer-events: auto; }
+    .brand { padding: 10px 14px; }
+    .title { font-size: 14px; font-weight: 600; color: #f8fafc; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ver-pill { font-size: 10px; padding: 2px 8px; border-radius: 999px; background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+    .time-pill { font-size: 11px; padding: 2px 9px; border-radius: 999px; background: rgba(250, 204, 21, 0.18); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.38); font-variant-numeric: tabular-nums; }
+    .wx-pill { font-size: 11px; padding: 2px 9px; border-radius: 999px; background: rgba(148, 163, 184, 0.18); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.35); }
+    .sub { font-size: 11px; color: #cbd5e1; margin-top: 3px; }
+    .btn-row { display: flex; gap: 6px; align-items: center; padding: 8px 10px; flex-wrap: wrap; }
+
+    button {
+      background: rgba(30, 41, 59, 0.88); color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 8px; padding: 6px 10px; font-size: 12px;
+      cursor: pointer; transition: all 0.16s ease;
+    }
+    button:hover { border-color: #38bdf8; color: #fff; }
+    button.active {
+      background: rgba(14, 165, 233, 0.32); border-color: #38bdf8;
+      color: #e0f2fe; font-weight: 600;
+    }
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      border-color: #38bdf8; color: #fff; font-weight: 600;
+    }
+
+    .sidebar {
+      position: fixed; top: 76px; left: 16px; bottom: 76px; width: 300px;
+      display: flex; flex-direction: column; gap: 10px; z-index: 14;
+      pointer-events: none; overflow-y: auto; padding-right: 2px;
+    }
+    .sidebar > * { pointer-events: auto; }
+    .ctrl-panel { padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .panel-hdr { display: flex; justify-content: space-between; align-items: center; }
+    .panel-hdr h3 { font-size: 12.5px; font-weight: 600; color: #f8fafc; }
+    .seg-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .seg-grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+    .seg-btn { padding: 5px 4px; font-size: 11px; text-align: center; border-radius: 7px; }
+    .ai-badge { font-size: 10px; padding: 2px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .ai-badge.warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
+    .ctrl-group { display: flex; flex-direction: column; gap: 4px; }
+    .ctrl-label { display: flex; justify-content: space-between; font-size: 11px; color: #cbd5e1; }
+    .ctrl-hint { font-size: 10px; color: #94a3b8; line-height: 1.35; }
+    input[type="range"] { width: 100%; accent-color: #38bdf8; cursor: pointer; }
+    .toggle-row { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #cbd5e1; padding: 1.5px 0; }
+    .toggle-row input { accent-color: #38bdf8; cursor: pointer; }
+
+    .stats-panel { padding: 9px 10px; }
+    .stat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+    .stat-card {
+      background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 8px; padding: 5px 3px; text-align: center;
+    }
+    .stat-val { font-size: 13.5px; font-weight: 700; color: #38bdf8; }
+    .stat-lbl { font-size: 10px; color: #94a3b8; margin-top: 1px; }
+
+    .detail-panel { padding: 10px 12px; }
+    .detail-row {
+      display: flex; justify-content: space-between; font-size: 11px;
+      padding: 3px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .detail-row:last-child { border-bottom: none; }
+    .detail-row span:first-child { color: #94a3b8; }
+
+    .pip-window {
+      position: fixed; right: 18px; bottom: 78px; width: 410px;
+      z-index: 18; overflow: hidden; display: flex; flex-direction: column;
+      transition: width 0.2s ease;
+    }
+    .pip-window.size-sm { width: 300px; }
+    .pip-window.size-md { width: 410px; }
+    .pip-window.size-lg { width: 560px; }
+    .pip-window.collapsed .pip-body { display: none; }
+    .pip-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 7px 10px; background: rgba(15, 23, 42, 0.92);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+      cursor: move; gap: 6px;
+    }
+    .pip-title { font-size: 12px; font-weight: 600; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pip-actions { display: flex; gap: 4px; align-items: center; }
+    .pip-actions button { padding: 3px 7px; font-size: 11px; border-radius: 6px; }
+    .pip-body {
+      position: relative; background: #020617; aspect-ratio: 16 / 9;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .pip-body video { width: 100%; height: 100%; object-fit: contain; display: block; }
+    #ann-canvas {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      pointer-events: none; display: none;
+    }
+    #ann-canvas.show { display: block; }
+    .pip-overlay-tag {
+      position: absolute; top: 8px; left: 8px;
+      background: rgba(2, 6, 23, 0.72); border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc; font-size: 10px; padding: 3px 7px; border-radius: 999px;
+      pointer-events: none; z-index: 2;
+    }
+    .pip-empty {
+      position: absolute; inset: 0; padding: 14px; z-index: 3;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; gap: 8px; background: rgba(2, 6, 23, 0.92);
+    }
+    .pip-empty p { font-size: 12px; color: #94a3b8; line-height: 1.45; }
+
+    .hud-bottom {
+      position: fixed; bottom: 14px; left: 16px; right: 16px;
+      padding: 9px 14px; z-index: 16;
+    }
+    .timeline-row { display: flex; align-items: center; gap: 10px; }
+    .sync-pill {
+      font-size: 11px; padding: 3px 8px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35);
+      white-space: nowrap;
+    }
+    .sync-pill.offline {
+      background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35);
+    }
+    #lightning-flash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 10;
+      background: radial-gradient(circle at 50% 22%, rgba(224, 242, 254, 0.42), rgba(125, 211, 252, 0.10) 60%, transparent 85%);
+      opacity: 0; transition: opacity 0.08s ease-out;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="lightning-flash"></div>
+
+  <div class="hud-top">
+    <div class="panel brand">
+      <div class="title">
+        <span>Digitwin 油站 SR 对比工作台</span>
+        <span class="ver-pill">v3.12 真实白天穹顶 + 方位太阳 + 天气仿真</span>
+        <span class="time-pill" id="sys-time-pill">--:--:-- · 识别时段中</span>
+        <span class="wx-pill" id="wx-status-pill">☀️ 晴朗 · 能见度 100%</span>
+      </div>
+      <div class="sub">早上左侧朝阳 · 正午顶中烈日 · 下午右侧夕阳 · 夜晚深空顶灯 · 离车/反向入车交接防串号</div>
+    </div>
+    <div class="panel btn-row">
+      <button id="btn-cam-ipc" class="active">监控视角</button>
+      <button id="btn-cam-sr">SR 斜俯视</button>
+      <button id="btn-cam-top">正顶视</button>
+      <button id="btn-toggle-ann">标注：关</button>
+      <button id="btn-toggle-pip" class="active">视频窗</button>
+      <a href="/live-m3u8.html" style="text-decoration:none;"><button>实时 m3u8 SR</button></a>
+      <button id="btn-pick-video" class="primary">选本地视频</button>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <!-- 天气与系统时段控制 -->
+    <div class="panel ctrl-panel">
+      <div class="panel-hdr">
+        <h3>环境天气仿真</h3>
+        <button id="btn-trigger-bolt" style="padding:2px 8px; font-size:10.5px;">⚡ 触发闪电</button>
+      </div>
+      <div class="seg-grid-4">
+        <button class="seg-btn active" data-wx="clear">☀️ 晴朗</button>
+        <button class="seg-btn" data-wx="rain">🌧️ 大雨</button>
+        <button class="seg-btn" data-wx="snow">❄️ 暴雪</button>
+        <button class="seg-btn" data-wx="thunder">⛈️ 雷电</button>
+      </div>
+
+      <div class="panel-hdr" style="margin-top:2px;">
+        <h3>时段与方位太阳</h3>
+        <span id="period-mode-lbl" style="font-size:10.5px; color:#7dd3fc;">跟随系统</span>
+      </div>
+      <div class="seg-grid-5">
+        <button class="seg-btn active" data-period="auto">跟随</button>
+        <button class="seg-btn" data-period="morning">早上</button>
+        <button class="seg-btn" data-period="noon">正午</button>
+        <button class="seg-btn" data-period="afternoon">下午</button>
+        <button class="seg-btn" data-period="night">夜晚</button>
+      </div>
+      <div class="ctrl-hint" id="sun-pos-hint">
+        早上：左侧天空朝阳 · 正午：顶中烈日 · 下午：右侧天空夕阳 · 夜晚：深空星点与罩棚顶灯
+      </div>
+    </div>
+
+    <!-- AI 引擎与感知过滤 -->
+    <div class="panel ctrl-panel">
+      <div class="panel-hdr">
+        <h3>实时 AI 引擎 (COCO-SSD)</h3>
+        <span class="ai-badge warn" id="ai-status-badge">加载中</span>
+      </div>
+      <div class="ctrl-hint" id="ai-status-text">正在初始化 TensorFlow.js 与 COCO-SSD 模型...</div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-label"><span>车辆置信度阈值</span><span id="val-conf">0.45</span></div>
+        <input id="rng-conf" type="range" min="0.20" max="0.80" step="0.05" value="0.45" />
+      </div>
+
+      <label class="toggle-row">
+        <span>离车/反向入车交接隔离 (&gt;95°)</span>
+        <input id="chk-idguard" type="checkbox" checked />
+      </label>
+      <label class="toggle-row">
+        <span>远景静止车深度强剔除 (&gt;18.5m / 小框)</span>
+        <input id="chk-farcar" type="checkbox" checked />
+      </label>
+      <label class="toggle-row">
+        <span>核心作业区 ROI (X∈[-15.5,11], Z∈[-3.6,3.6])</span>
+        <input id="chk-roi" type="checkbox" checked />
+      </label>
+      <label class="toggle-row">
+        <span>3D 空间去重 (NMS 车2.2m / 人0.85m)</span>
+        <input id="chk-nms" type="checkbox" checked />
+      </label>
+      <label class="toggle-row">
+        <span>油岛物理防穿模排斥</span>
+        <input id="chk-repel" type="checkbox" checked />
+      </label>
+      <label class="toggle-row">
+        <span>过滤油岛误检行人（岛内需≥0.72）</span>
+        <input id="chk-pedfilter" type="checkbox" checked />
+      </label>
+    </div>
+
+    <div class="panel stats-panel">
+      <div class="stat-grid">
+        <div class="stat-card"><div class="stat-val" id="stat-vehicles">0</div><div class="stat-lbl">车辆</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-peds">0</div><div class="stat-lbl">行人</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-filtered">0</div><div class="stat-lbl">已过滤</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-infer">0</div><div class="stat-lbl">推理ms</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-fps">60</div><div class="stat-lbl">FPS</div></div>
+      </div>
+    </div>
+
+    <div class="panel detail-panel">
+      <div class="panel-hdr" style="margin-bottom:5px;">
+        <h3>目标详情 (点击 3D 模型)</h3>
+      </div>
+      <div id="detail-body" style="font-size:11px; color:#94a3b8; line-height:1.45;">
+        点击 3D 场景中的车辆或行人，查看相对摄像头距离 <code>distToCam</code>、累计位移与交接防串号状态。
+      </div>
+    </div>
+  </div>
+
+  <div class="pip-window size-md" id="pip-window">
+    <div class="pip-header" id="pip-drag-handle">
+      <div class="pip-title" id="pip-title">原视频同步对比</div>
+      <div class="pip-actions">
+        <button id="btn-pip-ann">标注：关</button>
+        <button id="btn-pip-bind">选本地视频</button>
+        <button id="btn-pip-size">中</button>
+        <button id="btn-pip-collapse">收起</button>
+      </div>
+    </div>
+    <div class="pip-body">
+      <video id="ref-video" muted playsinline preload="auto" crossorigin="anonymous"></video>
+      <canvas id="ann-canvas"></canvas>
+      <div class="pip-overlay-tag" id="pip-sync-tag">等待视频</div>
+      <div class="pip-empty" id="pip-empty">
+        <p>未检测到自动加载的视频，请点击下方按钮选择本地油站 MP4 视频（如 <code>3777657-hd_1280_720_60fps.mp4</code>）：</p>
+        <button id="btn-pip-bind-center" class="primary">选择本地视频文件</button>
+      </div>
+    </div>
+    <input id="local-video-picker" type="file" accept="video/*" style="display:none;" />
+  </div>
+
+  <div class="panel hud-bottom">
+    <div class="timeline-row">
+      <button id="btn-play">播放</button>
+      <button id="btn-speed">1x</button>
+      <span id="sync-pill" class="sync-pill offline">待加载视频</span>
+      <input id="timeline" type="range" min="0" max="60" step="0.05" value="0" />
+      <span id="time-label" style="font-size:12px; min-width:96px; text-align:right;">00.0s / 60.0s</span>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const CALIB = {
+      camera: {
+        ipc: { pos: [14.225, 2.034, 13.237], target: [1.705, 2.584, -1.175], fov: 41.31 },
+        sr:  { pos: [-2.0, 18.0, 22.0], target: [-3.0, 0.0, -2.0], fov: 48.0 },
+        top: { pos: [-3.0, 36.0, 0.1],  target: [-3.0, 0.0, -2.0], fov: 48.0 }
+      },
+      canopy: { cx: -4.86, cy: 4.5, cz: -2.32, w: 34.29, h: 0.47, d: 9.0, accent: 0xdc2626 },
+      islandsX: [-16.25, -9.75, -3.25, 3.25, 9.75],
+      islandCenterZ: -0.35, islandLen: 5.2, islandWidth: 1.3, pillarZ: 0.11, frontArchZ: 2.05,
+      store: { x: 0.0, z: -13.0, w: 22.0, h: 4.2, d: 6.0, color: 0x38bdf8 },
+      H: [
+        [-0.010790474800674296, -0.045400013051016465, 27.814596482402482],
+        [ 0.004408116453287549, -0.04295634394192477,  18.35422410132476],
+        [-0.00018596618811985555,-0.0029562152555579952, 1.0]
+      ]
+    };
+
+    const IPC_CAM_XZ = [CALIB.camera.ipc.pos[0], CALIB.camera.ipc.pos[2]];
+
+    const wrap = document.getElementById('canvas-wrap');
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x93c5fd, 0.0055);
+
+    const camera = new THREE.PerspectiveCamera(41.31, window.innerWidth / window.innerHeight, 0.2, 260);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI / 2 - 0.03;
+
+    // ==================== 1. 渐变天空穹顶 + 方位太阳（早上左侧 / 正午顶中 / 下午右侧 / 夜晚深空） ====================
+    const skyUniforms = {
+      topColor:    { value: new THREE.Color(0x2563eb) },
+      midColor:    { value: new THREE.Color(0x60a5fa) },
+      horizonColor:{ value: new THREE.Color(0xfde68a) },
+      sunDir:      { value: new THREE.Vector3(-0.7, 0.25, -0.6).normalize() },
+      sunGlowColor:{ value: new THREE.Color(0xfef08a) },
+      sunGlowPower:{ value: 0.55 }
+    };
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(165, 32, 24),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: skyUniforms,
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 topColor;
+          uniform vec3 midColor;
+          uniform vec3 horizonColor;
+          uniform vec3 sunDir;
+          uniform vec3 sunGlowColor;
+          uniform float sunGlowPower;
+          varying vec3 vWorldPos;
+          void main() {
+            vec3 dir = normalize(vWorldPos);
+            float h = clamp(dir.y, 0.0, 1.0);
+            vec3 sky = mix(horizonColor, midColor, smoothstep(0.0, 0.22, h));
+            sky = mix(sky, topColor, smoothstep(0.18, 0.78, h));
+            float sunAmt = max(dot(dir, normalize(sunDir)), 0.0);
+            sky += sunGlowColor * pow(sunAmt, 14.0) * sunGlowPower;
+            sky += sunGlowColor * pow(sunAmt, 120.0) * (sunGlowPower * 1.4);
+            gl_FragColor = vec4(sky, 1.0);
+          }
+        `
+      })
+    );
+    scene.add(skyDome);
+
+    // 3D 太阳实体 + 双层日晕光环（贴图径向渐变）
+    function makeRadialGlowTexture(innerHex, midHex) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(128, 128, 4, 128, 128, 128);
+      g.addColorStop(0.0, innerHex);
+      g.addColorStop(0.28, midHex);
+      g.addColorStop(0.65, 'rgba(255, 220, 130, 0.14)');
+      g.addColorStop(1.0, 'rgba(255, 220, 130, 0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(c);
+    }
+    const sunGroup = new THREE.Group();
+    const sunCore = new THREE.Mesh(
+      new THREE.SphereGeometry(2.6, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfffbeb, fog: false })
+    );
+    const sunHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: makeRadialGlowTexture('rgba(255,253,230,0.95)', 'rgba(253,224,71,0.52)'),
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+      })
+    );
+    sunHalo.scale.set(26, 26, 1);
+    sunGroup.add(sunCore, sunHalo);
+    scene.add(sunGroup);
+
+    // 夜晚星点（仅夜晚显示）
+    const starGeo = new THREE.BufferGeometry();
+    const starArr = new Float32Array(260 * 3);
+    for (let i = 0; i < 260; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * 0.42 * Math.PI;
+      const r = 148;
+      starArr[i * 3]     = r * Math.cos(phi) * Math.cos(theta);
+      starArr[i * 3 + 1] = 18 + r * Math.sin(phi);
+      starArr[i * 3 + 2] = r * Math.cos(phi) * Math.sin(theta);
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starArr, 3));
+    const starPoints = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.75, transparent: true, opacity: 0.75, fog: false }));
+    starPoints.visible = false;
+    scene.add(starPoints);
+
+    // 光照系统（半球天光 + 主日光 + 罩棚下灯带）
+    const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x475569, 1.35);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.85);
+    dirLight.position.set(-20, 28, -16);
+    scene.add(dirLight);
+
+    const canopyLights = [];
+    [-13.0, -4.8, 3.5].forEach(lx => {
+      const pl = new THREE.PointLight(0xe0f2fe, 0.35, 18);
+      pl.position.set(lx, 4.1, -2.0);
+      scene.add(pl);
+      canopyLights.push(pl);
+    });
+
+    const staticGroup = new THREE.Group();
+    const trafficGroup = new THREE.Group();
+    scene.add(staticGroup, trafficGroup);
+
+    const grid = new THREE.GridHelper(64, 64, 0x64748b, 0x334155);
+    grid.position.y = 0.015;
+    grid.material.transparent = true;
+    grid.material.opacity = 0.32;
+    scene.add(grid);
+
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x526075, roughness: 0.85, metalness: 0.05 });
+    const groundPlane = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), groundMat);
+    groundPlane.rotation.x = -Math.PI / 2;
+    scene.add(groundPlane);
+
+    const snowCapMeshes = [];
+    function buildStaticStation() {
+      const islandMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
+      const pumpMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.3, roughness: 0.45 });
+      const screenMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x1e40af, emissiveIntensity: 0.45 });
+      const archMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
+      const bollardMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6, roughness: 0.3 });
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45 });
+      const snowMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.9, transparent: true, opacity: 0.88 });
+
+      const { cy: canCy, h: canH, d: canD, w: canW, cx: canCx, cz: canCz, accent } = CALIB.canopy;
+      const canBottomY = canCy - canH / 2;
+
+      CALIB.islandsX.forEach(ix => {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(CALIB.islandWidth, 0.2, CALIB.islandLen), islandMat);
+        base.position.set(ix, 0.1, CALIB.islandCenterZ);
+        staticGroup.add(base);
+
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.45, canBottomY, 0.45), pillarMat);
+        pillar.position.set(ix, canBottomY / 2, CALIB.pillarZ);
+        staticGroup.add(pillar);
+
+        const arch = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.75, 0.42), archMat);
+        arch.position.set(ix, 1.48, CALIB.frontArchZ);
+        staticGroup.add(arch);
+
+        [CALIB.pillarZ + 1.05, CALIB.pillarZ - 1.25].forEach(pz => {
+          const pump = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.85, 0.96), pumpMat);
+          pump.position.set(ix, 1.12, pz);
+          staticGroup.add(pump);
+          [-0.39, 0.39].forEach(sx => {
+            const scr = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.52, 0.56), screenMat);
+            scr.position.set(ix + sx, 1.32, pz);
+            staticGroup.add(scr);
+          });
+        });
+
+        [2.13, -2.83].forEach(bz => {
+          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.85, 10), bollardMat);
+          b.position.set(ix, 0.52, bz);
+          staticGroup.add(b);
+        });
+      });
+
+      const canopy = new THREE.Mesh(
+        new THREE.BoxGeometry(canW, canH, canD),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, transparent: true, opacity: 0.62 })
+      );
+      canopy.position.set(canCx, canCy, canCz);
+      staticGroup.add(canopy);
+
+      const canopySnow = new THREE.Mesh(new THREE.BoxGeometry(canW + 0.1, 0.10, canD + 0.1), snowMat);
+      canopySnow.position.set(canCx, canCy + canH / 2 + 0.05, canCz);
+      canopySnow.visible = false;
+      staticGroup.add(canopySnow);
+      snowCapMeshes.push(canopySnow);
+
+      const edge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(canW, canH, canD)),
+        new THREE.LineBasicMaterial({ color: accent })
+      );
+      edge.position.copy(canopy.position);
+      staticGroup.add(edge);
+
+      const st = new THREE.Mesh(
+        new THREE.BoxGeometry(CALIB.store.w, CALIB.store.h, CALIB.store.d),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
+      );
+      st.position.set(CALIB.store.x, CALIB.store.h / 2, CALIB.store.z);
+      staticGroup.add(st);
+
+      const stEdge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(CALIB.store.w, CALIB.store.h, CALIB.store.d)),
+        new THREE.LineBasicMaterial({ color: CALIB.store.color })
+      );
+      stEdge.position.copy(st.position);
+      staticGroup.add(stEdge);
+    }
+    buildStaticStation();
+
+    let currentCamMode = 'ipc';
+    function applyCamera(mode) {
+      currentCamMode = mode;
+      const c = CALIB.camera[mode];
+      camera.fov = c.fov;
+      camera.updateProjectionMatrix();
+      camera.position.set(...c.pos);
+      controls.target.set(...c.target);
+      controls.update();
+      ['ipc', 'sr', 'top'].forEach(k => {
+        document.getElementById(`btn-cam-${k}`).classList.toggle('active', k === mode);
+      });
+    }
+    applyCamera('ipc');
+
+    // ==================== 2. 系统时间时段（早上左侧太阳 / 正午顶中太阳 / 下午右侧夕阳 / 夜晚深空） ====================
+    let periodOverride = 'auto';
+    let currentWeather = 'clear';
+
+    function detectSystemPeriod(dateObj) {
+      const h = dateObj.getHours();
+      if (h >= 5 && h < 11) return 'morning';
+      if (h >= 11 && h < 15) return 'noon';
+      if (h >= 15 && h < 19) return 'afternoon';
+      return 'night';
+    }
+
+    // 针对监控视角 camera.pos=[14.225, 2.034, 13.237] -> target=[1.705, 2.584, -1.175] 精确计算屏幕左/顶中/右天空方位：
+    // 视线中心约指向 (-12, 3, -16) 方向：
+    // - 屏幕左侧天空方位: [-52, 13, -12]
+    // - 屏幕顶部居中方位: [-24, 29, -32]
+    // - 屏幕右侧天空方位: [2, 12, -52]
+    const PERIOD_PRESETS = {
+      morning: {
+        label: '早上', isDay: true,
+        sunPos: [-52, 13.5, -12], sunCoreColor: 0xfffbeb, haloInner: 'rgba(255,253,230,0.95)', haloMid: 'rgba(253,224,71,0.55)',
+        skyTop: 0x2563eb, skyMid: 0x60a5fa, skyHor: 0xfde68a, sunGlow: 0xfef08a, glowPow: 0.65,
+        fogCol: 0x93c5fd, fogDens: 0.005, hemiSky: 0xbae6fd, hemiGnd: 0x64748b, hemiInt: 1.45,
+        dirCol: 0xfef3c7, dirInt: 1.95, gndCol: 0x5c6b80, canopyLight: 0.25,
+        hint: '早上（05:00–10:59）：左侧天空升起朝阳，全站明亮晨光照射'
+      },
+      noon: {
+        label: '正午', isDay: true,
+        sunPos: [-24, 29.5, -32], sunCoreColor: 0xffffff, haloInner: 'rgba(255,255,255,0.98)', haloMid: 'rgba(254,240,138,0.48)',
+        skyTop: 0x1d4ed8, skyMid: 0x38bdf8, skyHor: 0xbae6fd, sunGlow: 0xffffff, glowPow: 0.45,
+        fogCol: 0x7dd3fc, fogDens: 0.004, hemiSky: 0xe0f2fe, hemiGnd: 0x64748b, hemiInt: 1.65,
+        dirCol: 0xffffff, dirInt: 2.25, gndCol: 0x64748b, canopyLight: 0.15,
+        hint: '正午（11:00–14:59）：中间顶部烈日高悬，全站高亮度晴空光照'
+      },
+      afternoon: {
+        label: '下午', isDay: true,
+        sunPos: [2, 12.0, -52], sunCoreColor: 0xffedd5, haloInner: 'rgba(255,237,213,0.95)', haloMid: 'rgba(251,146,60,0.62)',
+        skyTop: 0x1e40af, skyMid: 0x60a5fa, skyHor: 0xfdba74, sunGlow: 0xfb923c, glowPow: 0.78,
+        fogCol: 0x93c5fd, fogDens: 0.0055, hemiSky: 0xfed7aa, hemiGnd: 0x57534e, hemiInt: 1.40,
+        dirCol: 0xfdba74, dirInt: 1.90, gndCol: 0x576275, canopyLight: 0.30,
+        hint: '下午（15:00–18:59）：右侧天空悬垂暖橙夕阳，金色余晖斜射'
+      },
+      night: {
+        label: '夜晚', isDay: false,
+        sunPos: [0, -40, 0], sunCoreColor: 0x000000, haloInner: 'rgba(0,0,0,0)', haloMid: 'rgba(0,0,0,0)',
+        skyTop: 0x050a14, skyMid: 0x0b1528, skyHor: 0x132238, sunGlow: 0x000000, glowPow: 0.0,
+        fogCol: 0x09111e, fogDens: 0.011, hemiSky: 0x334155, hemiGnd: 0x0f172a, hemiInt: 0.75,
+        dirCol: 0x64748b, dirInt: 0.65, gndCol: 0x141e30, canopyLight: 1.25,
+        hint: '夜晚（19:00–04:59）：深蓝夜空与星点，罩棚顶灯自动点亮'
+      }
+    };
+
+    const WX_PRESETS = {
+      clear:   { label: '☀️ 晴朗 · 能见度 100%', overcast: 0.0, fogMul: 1.0,  gndRough: 0.85, gndMetal: 0.05 },
+      rain:    { label: '🌧️ 大雨 · 路面湿滑反光', overcast: 0.72, fogMul: 1.65, gndRough: 0.24, gndMetal: 0.42 },
+      snow:    { label: '❄️ 暴雪 · 罩棚与地面积雪', overcast: 0.82, fogMul: 1.85, gndRough: 0.92, gndMetal: 0.02 },
+      thunder: { label: '⛈️ 雷电 · 强对流雷暴云层', overcast: 0.88, fogMul: 1.90, gndRough: 0.20, gndMetal: 0.48 }
+    };
+
+    let lastAppliedHaloKey = '';
+    function applyEnvironmentLighting(effectivePeriod) {
+      const p = PERIOD_PRESETS[effectivePeriod];
+      const w = WX_PRESETS[currentWeather];
+
+      // 太阳显示与方位（仅白天可见；大雨/暴雪/雷电时太阳被云层半遮弱化）
+      sunGroup.visible = p.isDay;
+      if (p.isDay) {
+        sunGroup.position.set(...p.sunPos);
+        sunCore.material.color.setHex(p.sunCoreColor);
+        const haloKey = `${effectivePeriod}-${currentWeather}`;
+        if (haloKey !== lastAppliedHaloKey) {
+          lastAppliedHaloKey = haloKey;
+          if (sunHalo.material.map) sunHalo.material.map.dispose();
+          sunHalo.material.map = makeRadialGlowTexture(p.haloInner, p.haloMid);
+          sunHalo.material.needsUpdate = true;
+        }
+        const cloudDim = 1.0 - w.overcast * 0.75;
+        sunHalo.material.opacity = cloudDim;
+        sunCore.visible = currentWeather === 'clear';
+      }
+      starPoints.visible = !p.isDay && currentWeather === 'clear';
+
+      // 天空穹顶色：白天即使阴雨/暴雪也保持白天云层灰蓝，绝不变黑夜
+      const topC = new THREE.Color(p.skyTop);
+      const midC = new THREE.Color(p.skyMid);
+      const horC = new THREE.Color(p.skyHor);
+      if (w.overcast > 0) {
+        const cloudCol = p.isDay
+          ? (currentWeather === 'snow' ? new THREE.Color(0xcbd5e1) : new THREE.Color(0x64748b))
+          : new THREE.Color(0x0f172a);
+        topC.lerp(cloudCol, w.overcast);
+        midC.lerp(cloudCol, w.overcast);
+        horC.lerp(cloudCol, w.overcast * 0.85);
+      }
+      skyUniforms.topColor.value.copy(topC);
+      skyUniforms.midColor.value.copy(midC);
+      skyUniforms.horizonColor.value.copy(horC);
+      skyUniforms.sunDir.value.set(...p.sunPos).normalize();
+      skyUniforms.sunGlowColor.value.setHex(p.sunGlow);
+      skyUniforms.sunGlowPower.value = p.isDay ? p.glowPow * (1.0 - w.overcast * 0.85) : 0.0;
+
+      // 雾效与环境主光
+      const fogC = new THREE.Color(p.fogCol);
+      if (w.overcast > 0) {
+        fogC.lerp(new THREE.Color(p.isDay ? (currentWeather === 'snow' ? 0xdbeafe : 0x78889c) : 0x0b1220), w.overcast);
+      }
+      scene.fog.color.copy(fogC);
+      scene.fog.density = p.fogDens * w.fogMul;
+
+      hemiLight.color.setHex(p.hemiSky);
+      hemiLight.groundColor.setHex(p.hemiGnd);
+      hemiLight.intensity = p.hemiInt * (1.0 - w.overcast * 0.22);
+
+      dirLight.color.setHex(p.dirCol);
+      if (p.isDay) dirLight.position.set(...p.sunPos);
+      dirLight.intensity = p.dirInt * (1.0 - w.overcast * 0.45);
+
+      const gndC = new THREE.Color(p.gndCol);
+      if (currentWeather === 'snow') gndC.lerp(new THREE.Color(0xdbeafe), p.isDay ? 0.72 : 0.45);
+      groundMat.color.copy(gndC);
+      groundMat.roughness = w.gndRough;
+      groundMat.metalness = w.gndMetal;
+
+      canopyLights.forEach(pl => { pl.intensity = p.canopyLight + (w.overcast > 0.5 ? 0.35 : 0); });
+      snowCapMeshes.forEach(m => { m.visible = currentWeather === 'snow'; });
+      document.getElementById('sun-pos-hint').textContent = p.hint;
+    }
+
+    function updateSystemClockAndLighting() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      const sysPeriod = detectSystemPeriod(now);
+      const effective = periodOverride === 'auto' ? sysPeriod : periodOverride;
+      const pLabel = PERIOD_PRESETS[effective].label;
+      document.getElementById('sys-time-pill').textContent = `${hh}:${mm}:${ss} · ${pLabel}`;
+      document.getElementById('period-mode-lbl').textContent =
+        periodOverride === 'auto' ? `跟随系统 (${PERIOD_PRESETS[sysPeriod].label})` : `手动预览 (${pLabel})`;
+      applyEnvironmentLighting(effective);
+    }
+
+    document.querySelectorAll('[data-period]').forEach(btn => {
+      btn.onclick = () => {
+        periodOverride = btn.dataset.period;
+        document.querySelectorAll('[data-period]').forEach(b => b.classList.toggle('active', b === btn));
+        updateSystemClockAndLighting();
+      };
+    });
+
+    // ==================== 3. 天气粒子（大雨 / 暴雪 / 雷电） ====================
+    const RAIN_COUNT = 2200;
+    const rainPos = new Float32Array(RAIN_COUNT * 2 * 3);
+    const rainVel = new Float32Array(RAIN_COUNT);
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      const rx = (Math.random() - 0.5) * 68 - 4;
+      const ry = Math.random() * 26;
+      const rz = (Math.random() - 0.5) * 56;
+      rainVel[i] = 24 + Math.random() * 10;
+      rainPos[i * 6] = rx; rainPos[i * 6 + 1] = ry; rainPos[i * 6 + 2] = rz;
+      rainPos[i * 6 + 3] = rx - 0.22; rainPos[i * 6 + 4] = ry - 0.95; rainPos[i * 6 + 5] = rz + 0.08;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    const rainLines = new THREE.LineSegments(
+      rainGeo,
+      new THREE.LineBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.58 })
+    );
+    rainLines.visible = false;
+    scene.add(rainLines);
+
+    const SNOW_COUNT = 2000;
+    const snowPos = new Float32Array(SNOW_COUNT * 3);
+    const snowSeed = new Float32Array(SNOW_COUNT);
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      snowPos[i * 3]     = (Math.random() - 0.5) * 68 - 4;
+      snowPos[i * 3 + 1] = Math.random() * 24;
+      snowPos[i * 3 + 2] = (Math.random() - 0.5) * 56;
+      snowSeed[i] = Math.random() * Math.PI * 2;
+    }
+    const snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+    const snowPoints = new THREE.Points(
+      snowGeo,
+      new THREE.PointsMaterial({ color: 0xffffff, size: 0.22, transparent: true, opacity: 0.88 })
+    );
+    snowPoints.visible = false;
+    scene.add(snowPoints);
+
+    const boltGroup = new THREE.Group();
+    scene.add(boltGroup);
+    let boltLife = 0;
+    let nextAutoBoltMs = performance.now() + 3500;
+
+    function triggerLightningBolt() {
+      while (boltGroup.children.length) {
+        const c = boltGroup.children[0];
+        boltGroup.remove(c);
+        c.geometry.dispose();
+        c.material.dispose();
+      }
+      const startX = -32 + Math.random() * 34;
+      const startZ = -26 - Math.random() * 16;
+      const pts = [new THREE.Vector3(startX, 26, startZ)];
+      let cx = startX, cy = 26, cz = startZ;
+      for (let s = 0; s < 9; s++) {
+        cx += (Math.random() - 0.5) * 2.4;
+        cy -= 2.7;
+        cz += (Math.random() - 0.5) * 1.8;
+        pts.push(new THREE.Vector3(cx, Math.max(0.2, cy), cz));
+      }
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: 0xf0f9ff, transparent: true, opacity: 1.0 })
+      );
+      boltGroup.add(line);
+      boltLife = 0.22;
+      const flash = document.getElementById('lightning-flash');
+      flash.style.opacity = '1';
+      setTimeout(() => { flash.style.opacity = '0'; }, 110);
+    }
+
+    function setWeather(wx) {
+      currentWeather = wx;
+      document.querySelectorAll('[data-wx]').forEach(b => b.classList.toggle('active', b.dataset.wx === wx));
+      document.getElementById('wx-status-pill').textContent = WX_PRESETS[wx].label;
+      rainLines.visible = (wx === 'rain' || wx === 'thunder');
+      snowPoints.visible = (wx === 'snow');
+      if (wx === 'thunder') triggerLightningBolt();
+      updateSystemClockAndLighting();
+    }
+
+    document.querySelectorAll('[data-wx]').forEach(btn => {
+      btn.onclick = () => setWeather(btn.dataset.wx);
+    });
+    document.getElementById('btn-trigger-bolt').onclick = () => {
+      if (currentWeather !== 'thunder') setWeather('thunder');
+      else triggerLightningBolt();
+    };
+
+    updateSystemClockAndLighting();
+    setInterval(updateSystemClockAndLighting, 1000);
+
+    // ==================== 4. 距机位缩放 + 1.0x 米制模型 + 交接防串号跟踪 ====================
+    function computeDistanceScale(distToCam) {
+      const raw = 1.0 + (18.0 - distToCam) * 0.011;
+      return Math.max(0.84, Math.min(1.12, raw));
+    }
+
+    function createTargetMesh(kind, subKind) {
+      const grp = new THREE.Group();
+      if (kind === 'pedestrian') {
+        const color = subKind === 'staff' ? 0xfacc15 : 0x38bdf8;
+        const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.22, roughness: 0.5, transparent: true, opacity: 1 });
+        const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.11, 0.78, 10), mat);
+        legs.position.y = 0.39; grp.add(legs);
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.11, 0.56, 12), mat);
+        torso.position.y = 1.06; grp.add(torso);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 12), mat);
+        head.position.y = 1.49; grp.add(head);
+        const footRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.16, 0.20, 20),
+          new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+        );
+        footRing.rotation.x = -Math.PI / 2; footRing.position.y = 0.02; grp.add(footRing);
+      } else {
+        const dims = {
+          pickup: [1.95, 1.72, 5.15, 0x60a5fa],
+          van:    [1.95, 2.02, 5.05, 0x94a3b8],
+          car:    [1.80, 1.38, 4.35, 0xe2e8f0]
+        }[subKind] || [1.80, 1.38, 4.35, 0xe2e8f0];
+        const [w, h, l, col] = dims;
+
+        const chassisShape = new THREE.Shape();
+        const hl = l / 2;
+        chassisShape.moveTo(-hl, 0.18);
+        chassisShape.lineTo(hl * 0.94, 0.18);
+        chassisShape.lineTo(hl, 0.46);
+        chassisShape.lineTo(hl * 0.88, h * 0.54);
+        chassisShape.lineTo(-hl * 0.92, h * 0.54);
+        chassisShape.lineTo(-hl, 0.36);
+        chassisShape.closePath();
+
+        const chassisGeo = new THREE.ExtrudeGeometry(chassisShape, { depth: w, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 2 });
+        chassisGeo.rotateY(Math.PI / 2);
+        chassisGeo.translate(-w / 2, 0, 0);
+        const body = new THREE.Mesh(chassisGeo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.32, metalness: 0.45, transparent: true, opacity: 1 }));
+        grp.add(body);
+
+        const cabin = new THREE.Mesh(
+          new THREE.BoxGeometry(w * 0.82, h * 0.34, l * 0.48),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.18, metalness: 0.85, transparent: true, opacity: 1 })
+        );
+        cabin.position.set(0, h * 0.54 + (h * 0.34) / 2 - 0.03, -l * 0.04);
+        grp.add(cabin);
+
+        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, transparent: true, opacity: 1 });
+        const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14);
+        wheelGeo.rotateZ(Math.PI / 2);
+        [[-w * 0.46, l * 0.31], [w * 0.46, l * 0.31], [-w * 0.46, -l * 0.31], [w * 0.46, -l * 0.31]].forEach(([wx, wz]) => {
+          const wh = new THREE.Mesh(wheelGeo, wheelMat);
+          wh.position.set(wx, 0.34, wz); grp.add(wh);
+        });
+
+        const headMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 1 });
+        [-w * 0.34, w * 0.34].forEach(lx => {
+          const hlMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.10, 0.06), headMat);
+          hlMesh.position.set(lx, 0.50, hl + 0.02); grp.add(hlMesh);
+        });
+        const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 1 });
+        [-w * 0.34, w * 0.34].forEach(lx => {
+          const tlMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.10, 0.06), tailMat);
+          tlMesh.position.set(lx, 0.52, -hl - 0.02); grp.add(tlMesh);
+        });
+
+        const rectEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 0.22, 0.02, l + 0.22));
+        const rectFrame = new THREE.LineSegments(
+          rectEdges,
+          new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 })
+        );
+        rectFrame.position.y = 0.03; grp.add(rectFrame);
+      }
+      return grp;
+    }
+
+    function setGroupOpacity(grp, factor) {
+      const clamped = Math.max(0, Math.min(1, factor));
+      grp.traverse(child => {
+        if (child.material) {
+          if (child.userData.baseOpacity === undefined) {
+            child.userData.baseOpacity = child.material.opacity !== undefined ? child.material.opacity : 1;
+          }
+          child.material.opacity = child.userData.baseOpacity * clamped;
+        }
+      });
+    }
+
+    function projectGround(px, py) {
+      const h = CALIB.H;
+      const denom = h[2][0] * px + h[2][1] * py + h[2][2];
+      if (!denom) return null;
+      return [(h[0][0] * px + h[0][1] * py + h[0][2]) / denom, (h[1][0] * px + h[1][1] * py + h[1][2]) / denom];
+    }
+
+    function compensateCameraDepth(x, z, kind) {
+      if (kind !== 'vehicle') return [x, z];
+      const dx = x - IPC_CAM_XZ[0], dz = z - IPC_CAM_XZ[1];
+      const len = Math.hypot(dx, dz) || 1;
+      return [x + (dx / len) * 0.45, z + (dz / len) * 0.45];
+    }
+
+    function repelFromIslands(x, z, kind) {
+      if (!document.getElementById('chk-repel').checked) return { x, z, repelled: false };
+      const padX = kind === 'vehicle' ? 1.15 : 0.65;
+      const padZ = kind === 'vehicle' ? 0.55 : 0.45;
+      for (const ix of CALIB.islandsX) {
+        const minX = ix - CALIB.islandWidth / 2 - padX, maxX = ix + CALIB.islandWidth / 2 + padX;
+        const minZ = CALIB.islandCenterZ - CALIB.islandLen / 2 - padZ, maxZ = CALIB.islandCenterZ + CALIB.islandLen / 2 + padZ;
+        if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) {
+          const leftDist = Math.abs(x - minX), rightDist = Math.abs(maxX - x);
+          return { x: leftDist < rightDist ? minX - 0.08 : maxX + 0.08, z, repelled: true };
+        }
+      }
+      return { x, z, repelled: false };
+    }
+
+    function isInsideIslandExpanded(x, z) {
+      for (const ix of CALIB.islandsX) {
+        if (Math.abs(x - ix) <= 0.95 && z >= -3.15 && z <= 2.45) return true;
+      }
+      return false;
+    }
+
+    function angleDiffDeg(a, b) {
+      return Math.abs(((a - b + 540) % 360) - 180);
+    }
+
+    function vecAngleDiffDeg(ax, az, bx, bz) {
+      const na = Math.hypot(ax, az), nb = Math.hypot(bx, bz);
+      if (na < 1e-4 || nb < 1e-4) return 0;
+      const cosT = Math.max(-1, Math.min(1, (ax * bx + az * bz) / (na * nb)));
+      return Math.acos(cosT) * 180 / Math.PI;
+    }
+
+    function shortestAngleLerp(a, b, t) {
+      let diff = ((b - a + 540) % 360) - 180;
+      return (a + diff * t + 360) % 360;
+    }
+
+    const activeTracks = new Map();
+    const recentlyLostTracks = [];
+    let nextTrackNum = 1;
+    let selectedTrackId = null;
+
+    function pruneLostTracks(now) {
+      for (let i = recentlyLostTracks.length - 1; i >= 0; i--) {
+        if (now - recentlyLostTracks[i].lostAt > 2000) recentlyLostTracks.splice(i, 1);
+      }
+    }
+
+    function createTrackEntry(det, now) {
+      const id = `${det.kind === 'vehicle' ? 'V' : 'P'}-${String(nextTrackNum++).padStart(2, '0')}`;
+      const mesh = createTargetMesh(det.kind, det.subKind);
+      mesh.userData.trackId = id;
+      const initScale = computeDistanceScale(det.distToCam) * 0.92;
+      mesh.position.set(det.x, 0, det.z);
+      mesh.rotation.y = THREE.MathUtils.degToRad(det.headingDeg);
+      mesh.scale.setScalar(initScale);
+      setGroupOpacity(mesh, 0.15);
+      trafficGroup.add(mesh);
+      return {
+        id, kind: det.kind, subKind: det.subKind, mesh,
+        anchorX: det.x, anchorZ: det.z,
+        currX: det.x, currZ: det.z, prevX: det.x, prevZ: det.z,
+        headingDeg: det.headingDeg, lockedHeading: det.headingDeg,
+        hasEstablishedDir: false, lastVx: 0, lastVz: 0,
+        distToCam: det.distToCam, targetScale: computeDistanceScale(det.distToCam),
+        totalMoved: 0, lastSeenMs: now, bornMs: now, fadingOut: false, fadeStartMs: 0,
+        repelled: det.repelled, score: det.score, bbox: det.bbox
+      };
+    }
+
+    function updateTracksWithDetections(candidates, now) {
+      pruneLostTracks(now);
+      const useGuard = document.getElementById('chk-idguard').checked;
+      const usedCands = new Set();
+      const matchedTrackIds = new Set();
+
+      for (const [id, tr] of activeTracks.entries()) {
+        if (tr.fadingOut) continue;
+        let bestIdx = -1, bestScore = Infinity;
+
+        candidates.forEach((c, idx) => {
+          if (usedCands.has(idx) || c.kind !== tr.kind) return;
+          const d = Math.hypot(c.x - tr.currX, c.z - tr.currZ);
+          const maxMatchDist = tr.kind === 'vehicle' ? 2.1 : 1.5;
+          if (d > maxMatchDist) return;
+
+          const candDx = c.x - tr.currX;
+          const candDz = c.z - tr.currZ;
+          const candMoveDist = Math.hypot(candDx, candDz);
+          const candHeading = candMoveDist > 0.22
+            ? (Math.atan2(candDx, candDz) * 180 / Math.PI + 360) % 360
+            : tr.lockedHeading;
+
+          if (useGuard && tr.kind === 'vehicle') {
+            if (tr.hasEstablishedDir && candMoveDist > 0.25 && angleDiffDeg(tr.lockedHeading, candHeading) > 95) {
+              return;
+            }
+            if (tr.hasEstablishedDir && candMoveDist > 0.25 && vecAngleDiffDeg(tr.lastVx, tr.lastVz, candDx, candDz) > 95) {
+              return;
+            }
+            const oppositeNearLost = recentlyLostTracks.some(l =>
+              l.kind === 'vehicle' &&
+              Math.hypot(c.x - l.x, c.z - l.z) < 3.5 &&
+              (angleDiffDeg(l.headingDeg, candHeading) > 95 ||
+               vecAngleDiffDeg(l.lastVx || 0, l.lastVz || 0, candDx, candDz) > 95)
+            );
+            if (oppositeNearLost && candMoveDist > 0.22) {
+              return;
+            }
+          }
+
+          const score = d + Math.abs(c.score - tr.score) * 0.35;
+          if (score < bestScore) { bestScore = score; bestIdx = idx; }
+        });
+
+        if (bestIdx >= 0) {
+          usedCands.add(bestIdx);
+          matchedTrackIds.add(id);
+          const c = candidates[bestIdx];
+          const stepDx = c.x - tr.currX;
+          const stepDz = c.z - tr.currZ;
+          const stepDist = Math.hypot(stepDx, stepDz);
+          const anchorDx = c.x - tr.anchorX;
+          const anchorDz = c.z - tr.anchorZ;
+          const anchorDist = Math.hypot(anchorDx, anchorDz);
+
+          tr.prevX = tr.currX; tr.prevZ = tr.currZ;
+          if (stepDist > 0.14) {
+            tr.lastVx = stepDx;
+            tr.lastVz = stepDz;
+          }
+
+          if (anchorDist >= 0.28) {
+            tr.currX = c.x; tr.currZ = c.z;
+            tr.totalMoved += stepDist;
+            if (anchorDist >= 0.85) {
+              const rawH = (Math.atan2(anchorDx, anchorDz) * 180 / Math.PI + 360) % 360;
+              if (useGuard && tr.kind === 'vehicle' && tr.hasEstablishedDir && angleDiffDeg(tr.lockedHeading, rawH) > 95) {
+                tr.headingDeg = tr.lockedHeading;
+                tr.anchorX = c.x; tr.anchorZ = c.z;
+              } else {
+                tr.headingDeg = rawH;
+                tr.lockedHeading = rawH;
+                tr.hasEstablishedDir = true;
+                tr.anchorX = c.x; tr.anchorZ = c.z;
+              }
+            } else {
+              tr.headingDeg = tr.lockedHeading;
+            }
+          } else {
+            tr.headingDeg = tr.lockedHeading;
+          }
+          tr.distToCam = c.distToCam;
+          tr.targetScale = computeDistanceScale(c.distToCam);
+          tr.repelled = c.repelled;
+          tr.score = c.score;
+          tr.bbox = c.bbox;
+          tr.lastSeenMs = now;
+        }
+      }
+
+      for (const [, tr] of activeTracks.entries()) {
+        if (!tr.fadingOut && !matchedTrackIds.has(tr.id) && now - tr.lastSeenMs > 420) {
+          tr.fadingOut = true;
+          tr.fadeStartMs = now;
+          recentlyLostTracks.push({
+            kind: tr.kind,
+            x: tr.currX, z: tr.currZ,
+            headingDeg: tr.lockedHeading,
+            lastVx: tr.lastVx, lastVz: tr.lastVz,
+            lostAt: now
+          });
+        }
+      }
+
+      candidates.forEach((c, idx) => {
+        if (usedCands.has(idx)) return;
+        const entry = createTrackEntry(c, now);
+        activeTracks.set(entry.id, entry);
+      });
+    }
+
+    let lastDetectionsVis = [];
+    function processFrameDetections(preds, vidW, vidH, now) {
+      const confThresh = parseFloat(document.getElementById('rng-conf').value);
+      const useFarCar = document.getElementById('chk-farcar').checked;
+      const useRoi = document.getElementById('chk-roi').checked;
+      const useNms = document.getElementById('chk-nms').checked;
+      const usePedFilter = document.getElementById('chk-pedfilter').checked;
+
+      const rawCands = [];
+      const visBoxes = [];
+      let filteredCount = 0;
+
+      for (const p of preds) {
+        let kind = null, subKind = 'car';
+        if (p.class === 'person') { kind = 'pedestrian'; subKind = 'customer'; }
+        else if (p.class === 'car') { kind = 'vehicle'; subKind = 'car'; }
+        else if (p.class === 'truck' || p.class === 'bus') { kind = 'vehicle'; subKind = 'pickup'; }
+        else if (p.class === 'motorcycle') { kind = 'vehicle'; subKind = 'car'; }
+        else continue;
+
+        const [bx, by, bw, bh] = p.bbox;
+        const x1 = bx, y1 = by, x2 = bx + bw, y2 = by + bh;
+        const footPx = (x1 + x2) / 2, footPy = y2;
+
+        if (kind === 'vehicle' && p.score < confThresh) {
+          filteredCount++;
+          visBoxes.push({ x1, y1, x2, y2, label: `${p.class} ${(p.score*100).toFixed(0)}%`, accepted: false });
+          continue;
+        }
+        if (kind === 'pedestrian' && p.score < 0.42) {
+          filteredCount++;
+          visBoxes.push({ x1, y1, x2, y2, label: `人 ${(p.score*100).toFixed(0)}%`, accepted: false });
+          continue;
+        }
+
+        const scaleX = 1280 / (vidW || 1280);
+        const scaleY = 720 / (vidH || 720);
+        const proj = projectGround(footPx * scaleX, footPy * scaleY);
+        if (!proj) { filteredCount++; continue; }
+
+        let [gx, gz] = compensateCameraDepth(proj[0], proj[1], kind);
+        const distToCam = Math.hypot(gx - IPC_CAM_XZ[0], gz - IPC_CAM_XZ[1]);
+
+        if (useRoi && (gx < -15.5 || gx > 11.0 || gz < -3.6 || gz > 3.6 || distToCam > 28.0)) {
+          filteredCount++;
+          visBoxes.push({ x1, y1, x2, y2, label: `${kind === 'vehicle' ? '车' : '人'} ${(p.score*100).toFixed(0)}%`, accepted: false });
+          continue;
+        }
+
+        if (useFarCar && kind === 'vehicle') {
+          const area = bw * bh;
+          if ((distToCam > 18.5 && (bh < 56 || area < 3400)) || (distToCam > 22.0 && footPy < vidH * 0.68)) {
+            filteredCount++;
+            visBoxes.push({ x1, y1, x2, y2, label: `远景车 ${distToCam.toFixed(1)}m`, accepted: false });
+            continue;
+          }
+        }
+
+        if (usePedFilter && kind === 'pedestrian' && isInsideIslandExpanded(gx, gz) && p.score < 0.72) {
+          filteredCount++;
+          visBoxes.push({ x1, y1, x2, y2, label: `岛内疑误检 ${(p.score*100).toFixed(0)}%`, accepted: false });
+          continue;
+        }
+
+        const rep = repelFromIslands(gx, gz, kind);
+        rawCands.push({
+          kind, subKind, x: rep.x, z: rep.z, repelled: rep.repelled,
+          distToCam, score: p.score, bbox: [x1, y1, x2, y2], headingDeg: 0
+        });
+      }
+
+      rawCands.sort((a, b) => b.score - a.score);
+      const kept = [];
+      for (const c of rawCands) {
+        if (useNms) {
+          const minSep = c.kind === 'vehicle' ? 2.2 : 0.85;
+          if (kept.some(k => k.kind === c.kind && Math.hypot(c.x - k.x, c.z - k.z) < minSep)) {
+            filteredCount++;
+            visBoxes.push({ x1: c.bbox[0], y1: c.bbox[1], x2: c.bbox[2], y2: c.bbox[3], label: `${c.kind === 'vehicle' ? '车' : '人'} ${(c.score*100).toFixed(0)}%`, accepted: false });
+            continue;
+          }
+        }
+        kept.push(c);
+        visBoxes.push({ x1: c.bbox[0], y1: c.bbox[1], x2: c.bbox[2], y2: c.bbox[3], label: `${c.kind === 'vehicle' ? '车' : '人'} ${(c.score*100).toFixed(0)}%`, accepted: true });
+      }
+
+      lastDetectionsVis = visBoxes;
+      updateTracksWithDetections(kept, now);
+
+      let vCnt = 0, pCnt = 0;
+      for (const tr of activeTracks.values()) {
+        if (!tr.fadingOut) {
+          if (tr.kind === 'vehicle') vCnt++; else pCnt++;
+        }
+      }
+      document.getElementById('stat-vehicles').textContent = vCnt;
+      document.getElementById('stat-peds').textContent = pCnt;
+      document.getElementById('stat-filtered').textContent = filteredCount;
+    }
+
+    // ==================== 5. 2D 标注叠加与画中画控制 ====================
+    const annCanvas = document.getElementById('ann-canvas');
+    const annCtx = annCanvas.getContext('2d');
+    let annEnabled = false;
+
+    function renderAnnotationOverlay() {
+      const pipBody = document.querySelector('.pip-body');
+      const rect = pipBody.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      if (annCanvas.width !== Math.round(rect.width) || annCanvas.height !== Math.round(rect.height)) {
+        annCanvas.width = Math.round(rect.width);
+        annCanvas.height = Math.round(rect.height);
+      }
+      annCtx.clearRect(0, 0, annCanvas.width, annCanvas.height);
+      if (!annEnabled || !lastDetectionsVis.length) return;
+
+      const vid = document.getElementById('ref-video');
+      const vw = vid.videoWidth || 1280, vh = vid.videoHeight || 720;
+      const vidRatio = vw / vh, boxRatio = annCanvas.width / annCanvas.height;
+      let drawW = annCanvas.width, drawH = annCanvas.height, offX = 0, offY = 0;
+      if (vidRatio > boxRatio) { drawH = annCanvas.width / vidRatio; offY = (annCanvas.height - drawH) / 2; }
+      else { drawW = annCanvas.height * vidRatio; offX = (annCanvas.width - drawW) / 2; }
+      const sx = drawW / vw, sy = drawH / vh;
+
+      for (const b of lastDetectionsVis) {
+        const x = offX + b.x1 * sx, y = offY + b.y1 * sy;
+        const w = (b.x2 - b.x1) * sx, h = (b.y2 - b.y1) * sy;
+        annCtx.save();
+        if (b.accepted) {
+          annCtx.strokeStyle = '#38bdf8'; annCtx.lineWidth = 1.5; annCtx.strokeRect(x, y, w, h);
+          annCtx.fillStyle = 'rgba(2, 6, 23, 0.72)'; annCtx.fillRect(x, Math.max(2, y - 15), 76, 14);
+          annCtx.fillStyle = '#e0f2fe'; annCtx.font = '10px sans-serif';
+          annCtx.fillText(b.label, x + 3, Math.max(12, y - 4));
+        } else {
+          annCtx.strokeStyle = 'rgba(148, 163, 184, 0.45)'; annCtx.setLineDash([3, 3]); annCtx.lineWidth = 1;
+          annCtx.strokeRect(x, y, w, h);
+        }
+        annCtx.restore();
+      }
+    }
+
+    function syncAnnButtons() {
+      const txt = annEnabled ? '标注：开' : '标注：关';
+      document.getElementById('btn-toggle-ann').textContent = txt;
+      document.getElementById('btn-toggle-ann').classList.toggle('active', annEnabled);
+      document.getElementById('btn-pip-ann').textContent = txt;
+      document.getElementById('btn-pip-ann').classList.toggle('active', annEnabled);
+      annCanvas.classList.toggle('show', annEnabled);
+      renderAnnotationOverlay();
+    }
+    document.getElementById('btn-toggle-ann').onclick = () => { annEnabled = !annEnabled; syncAnnButtons(); };
+    document.getElementById('btn-pip-ann').onclick = () => { annEnabled = !annEnabled; syncAnnButtons(); };
+
+    let cocoModel = null, modelReady = false, inferBusy = false;
+    (async () => {
+      try {
+        cocoModel = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+        modelReady = true;
+        document.getElementById('ai-status-badge').textContent = '运行中';
+        document.getElementById('ai-status-badge').classList.remove('warn');
+        document.getElementById('ai-status-text').textContent = 'COCO-SSD 已就绪 · 白天天光、方位太阳与交接防串号已启用';
+      } catch (e) {
+        document.getElementById('ai-status-text').textContent = '模型加载失败，请检查网络或选择本地视频';
+      }
+    })();
+
+    const videoEl = document.getElementById('ref-video');
+    const pipEmptyEl = document.getElementById('pip-empty');
+    const pipSyncTag = document.getElementById('pip-sync-tag');
+    const syncPill = document.getElementById('sync-pill');
+    let videoReady = false;
+
+    const picker = document.getElementById('local-video-picker');
+    const openPicker = () => picker.click();
+    document.getElementById('btn-pick-video').onclick = openPicker;
+    document.getElementById('btn-pip-bind').onclick = openPicker;
+    document.getElementById('btn-pip-bind-center').onclick = openPicker;
+
+    let activeBlobUrl = null;
+    picker.onchange = e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl);
+      activeBlobUrl = URL.createObjectURL(f);
+      videoEl.src = activeBlobUrl;
+      videoEl.load();
+      document.getElementById('pip-title').textContent = `原视频同步对比 · ${f.name}`;
+      picker.value = '';
+    };
+
+    // 自动尝试挂载本地服务视频，失败则保留手动选择兜底
+    videoEl.src = './videos/3777657-hd_1280_720_60fps.mp4';
+    videoEl.load();
+
+    videoEl.addEventListener('loadedmetadata', () => {
+      videoReady = true;
+      pipEmptyEl.style.display = 'none';
+      syncPill.textContent = '视频-3D 同步';
+      syncPill.classList.remove('offline');
+      document.getElementById('timeline').max = (videoEl.duration || 60).toFixed(2);
+      videoEl.play().catch(() => {});
+      document.getElementById('btn-play').textContent = '暂停';
+    });
+
+    document.getElementById('btn-cam-ipc').onclick = () => applyCamera('ipc');
+    document.getElementById('btn-cam-sr').onclick = () => applyCamera('sr');
+    document.getElementById('btn-cam-top').onclick = () => applyCamera('top');
+
+    document.getElementById('rng-conf').oninput = e => {
+      document.getElementById('val-conf').textContent = parseFloat(e.target.value).toFixed(2);
+    };
+
+    document.getElementById('btn-play').onclick = e => {
+      if (!videoReady) return;
+      if (videoEl.paused) { videoEl.play().catch(() => {}); e.target.textContent = '暂停'; }
+      else { videoEl.pause(); e.target.textContent = '播放'; }
+    };
+
+    let playSpeed = 1;
+    document.getElementById('btn-speed').onclick = e => {
+      playSpeed = playSpeed === 1 ? 2 : playSpeed === 2 ? 4 : 1;
+      e.target.textContent = `${playSpeed}x`;
+      videoEl.playbackRate = playSpeed;
+    };
+
+    document.getElementById('timeline').oninput = e => {
+      if (!videoReady || isNaN(videoEl.duration)) return;
+      videoEl.currentTime = parseFloat(e.target.value);
+    };
+
+    const pipWin = document.getElementById('pip-window');
+    const pipHandle = document.getElementById('pip-drag-handle');
+    let dragging = false, dx = 0, dy = 0;
+    pipHandle.addEventListener('pointerdown', e => {
+      if (e.target.tagName === 'BUTTON') return;
+      dragging = true;
+      const r = pipWin.getBoundingClientRect();
+      dx = e.clientX - r.left; dy = e.clientY - r.top;
+      pipWin.style.right = 'auto'; pipWin.style.bottom = 'auto';
+      pipWin.style.left = `${r.left}px`; pipWin.style.top = `${r.top}px`;
+    });
+    window.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      pipWin.style.left = `${Math.max(8, Math.min(window.innerWidth - 120, e.clientX - dx))}px`;
+      pipWin.style.top = `${Math.max(64, Math.min(window.innerHeight - 90, e.clientY - dy))}px`;
+      renderAnnotationOverlay();
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+
+    const pipSizes = ['size-sm', 'size-md', 'size-lg'];
+    const pipSizeLabels = ['小', '中', '大'];
+    let pipSizeIdx = 1;
+    document.getElementById('btn-pip-size').onclick = e => {
+      pipWin.classList.remove(pipSizes[pipSizeIdx]);
+      pipSizeIdx = (pipSizeIdx + 1) % pipSizes.length;
+      pipWin.classList.add(pipSizes[pipSizeIdx]);
+      e.target.textContent = pipSizeLabels[pipSizeIdx];
+      setTimeout(renderAnnotationOverlay, 220);
+    };
+    document.getElementById('btn-pip-collapse').onclick = e => {
+      const col = pipWin.classList.toggle('collapsed');
+      e.target.textContent = col ? '展开' : '收起';
+    };
+    document.getElementById('btn-toggle-pip').onclick = e => {
+      const vis = pipWin.style.display !== 'none';
+      pipWin.style.display = vis ? 'none' : 'flex';
+      e.target.classList.toggle('active', !vis);
+    };
+
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    renderer.domElement.addEventListener('pointerdown', e => {
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(trafficGroup.children, true);
+      if (hits.length) {
+        let obj = hits[0].object;
+        while (obj && !obj.userData.trackId) obj = obj.parent;
+        if (obj) selectedTrackId = obj.userData.trackId;
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderAnnotationOverlay();
+    });
+
+    // ==================== 6. 主循环 ====================
+    let lastInferMs = 0, lastFrame = performance.now(), fpsFrames = 0, fpsTimer = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastFrame) / 1000, 0.1);
+      lastFrame = now;
+
+      // 降雨粒子更新
+      if (rainLines.visible) {
+        const arr = rainGeo.attributes.position.array;
+        for (let i = 0; i < RAIN_COUNT; i++) {
+          const drop = rainVel[i] * dt;
+          arr[i * 6]     -= drop * 0.22;
+          arr[i * 6 + 1] -= drop;
+          arr[i * 6 + 2] += drop * 0.08;
+          if (arr[i * 6 + 1] < 0) {
+            arr[i * 6] = (Math.random() - 0.5) * 68 - 4;
+            arr[i * 6 + 1] = 24 + Math.random() * 4;
+            arr[i * 6 + 2] = (Math.random() - 0.5) * 56;
+          }
+          arr[i * 6 + 3] = arr[i * 6] - 0.22;
+          arr[i * 6 + 4] = arr[i * 6 + 1] - 0.95;
+          arr[i * 6 + 5] = arr[i * 6 + 2] + 0.08;
+        }
+        rainGeo.attributes.position.needsUpdate = true;
+      }
+
+      // 降雪粒子更新
+      if (snowPoints.visible) {
+        const arr = snowGeo.attributes.position.array;
+        const tSec = now * 0.0015;
+        for (let i = 0; i < SNOW_COUNT; i++) {
+          arr[i * 3]     += Math.sin(tSec + snowSeed[i]) * 0.85 * dt - 0.4 * dt;
+          arr[i * 3 + 1] -= 2.4 * dt;
+          arr[i * 3 + 2] += Math.cos(tSec + snowSeed[i]) * 0.65 * dt;
+          if (arr[i * 3 + 1] < 0) {
+            arr[i * 3]     = (Math.random() - 0.5) * 68 - 4;
+            arr[i * 3 + 1] = 22 + Math.random() * 4;
+            arr[i * 3 + 2] = (Math.random() - 0.5) * 56;
+          }
+        }
+        snowGeo.attributes.position.needsUpdate = true;
+      }
+
+      // 雷电自动触发与淡出
+      if (currentWeather === 'thunder' && now > nextAutoBoltMs) {
+        triggerLightningBolt();
+        nextAutoBoltMs = now + 2800 + Math.random() * 4200;
+      }
+      if (boltLife > 0) {
+        boltLife -= dt;
+        boltGroup.children.forEach(c => { c.material.opacity = Math.max(0, boltLife / 0.22); });
+        if (boltLife <= 0) {
+          while (boltGroup.children.length) {
+            const c = boltGroup.children[0];
+            boltGroup.remove(c); c.geometry.dispose(); c.material.dispose();
+          }
+        }
+      }
+
+      if (videoReady) {
+        const cur = videoEl.currentTime || 0;
+        const dur = videoEl.duration || 60;
+        document.getElementById('timeline').value = cur.toFixed(2);
+        document.getElementById('time-label').textContent = `${cur.toFixed(1)}s / ${dur.toFixed(1)}s`;
+        pipSyncTag.textContent = `视频同步 · ${cur.toFixed(1)}s (${playSpeed}x)`;
+
+        if (modelReady && !inferBusy && !videoEl.paused && videoEl.readyState >= 2 && now - lastInferMs >= 160) {
+          inferBusy = true;
+          lastInferMs = now;
+          const t0 = performance.now();
+          cocoModel.detect(videoEl).then(preds => {
+            document.getElementById('stat-infer').textContent = Math.round(performance.now() - t0);
+            processFrameDetections(preds, videoEl.videoWidth, videoEl.videoHeight, performance.now());
+            renderAnnotationOverlay();
+          }).catch(() => {}).finally(() => { inferBusy = false; });
+        }
+      }
+
+      for (const [id, tr] of activeTracks.entries()) {
+        if (tr.fadingOut) {
+          const p = (now - tr.fadeStartMs) / 220;
+          if (p >= 1) {
+            trafficGroup.remove(tr.mesh);
+            tr.mesh.traverse(c => { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); });
+            activeTracks.delete(id);
+            continue;
+          }
+          setGroupOpacity(tr.mesh, 1 - p);
+          continue;
+        }
+        const fadeIn = Math.min(1, 0.25 + (now - tr.bornMs) / 240);
+        setGroupOpacity(tr.mesh, fadeIn);
+
+        tr.mesh.position.x = THREE.MathUtils.lerp(tr.mesh.position.x, tr.currX, Math.min(1, dt * 8));
+        tr.mesh.position.z = THREE.MathUtils.lerp(tr.mesh.position.z, tr.currZ, Math.min(1, dt * 8));
+        tr.mesh.rotation.y = THREE.MathUtils.degToRad(
+          shortestAngleLerp(THREE.MathUtils.radToDeg(tr.mesh.rotation.y), tr.lockedHeading, Math.min(1, dt * 6))
+        );
+        const curSc = THREE.MathUtils.lerp(tr.mesh.scale.x, tr.targetScale, Math.min(1, dt * 5));
+        tr.mesh.scale.setScalar(curSc);
+      }
+
+      const detBox = document.getElementById('detail-body');
+      if (selectedTrackId && activeTracks.has(selectedTrackId)) {
+        const m = activeTracks.get(selectedTrackId);
+        detBox.innerHTML = `
+          <div class="detail-row"><span>ID / 类别</span><span>${m.id} (${m.kind})</span></div>
+          <div class="detail-row"><span>站区坐标</span><span>(${m.currX.toFixed(2)}m, ${m.currZ.toFixed(2)}m)</span></div>
+          <div class="detail-row"><span>距机位距离</span><span>${m.distToCam.toFixed(1)}m (缩放 ${m.targetScale.toFixed(2)}x)</span></div>
+          <div class="detail-row"><span>锁定朝向</span><span>${m.lockedHeading.toFixed(1)}° · 位移 ${m.totalMoved.toFixed(2)}m</span></div>
+        `;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      fpsFrames++;
+      if (now - fpsTimer >= 500) {
+        document.getElementById('stat-fps').textContent = Math.round((fpsFrames * 1000) / (now - fpsTimer));
+        fpsFrames = 0; fpsTimer = now;
+      }
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

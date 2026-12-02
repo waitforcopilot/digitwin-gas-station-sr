@@ -1,0 +1,213 @@
+{
+  "baseUrl": "http://127.0.0.1:8080",
+  "headless": false,
+  "cases": [
+    {
+      "name": "index.html",
+      "passed": true,
+      "details": {
+        "sceneCount": 1,
+        "canvasSize": {
+          "width": 1440,
+          "height": 900,
+          "rectWidth": 1440,
+          "rectHeight": 900
+        }
+      }
+    },
+    {
+      "name": "v3.12-preview.html",
+      "passed": true,
+      "details": {
+        "canvasSize": {
+          "width": 1440,
+          "height": 900,
+          "rectWidth": 1440,
+          "rectHeight": 900
+        },
+        "cocoSsdReady": true,
+        "previewDetection": {
+          "sampleCount": 10,
+          "sampledMaxVeh": 2,
+          "sampledMaxPed": 1,
+          "lastVeh": 2,
+          "lastPed": 0,
+          "screenshotVeh": 3,
+          "screenshotPed": 0
+        }
+      }
+    },
+    {
+      "name": "live-m3u8.html",
+      "passed": true,
+      "details": {
+        "canvasSize": {
+          "width": 1440,
+          "height": 900,
+          "rectWidth": 1440,
+          "rectHeight": 900
+        },
+        "presetCount": 3,
+        "sessionId": "27d1b1efa2",
+        "calibrationNote": "已完成首帧 4 点地面快标（12.0m × 24.0m，重投影残差 0.0000m）",
+        "disconnectResult": {
+          "ok": true,
+          "threadExited": true
+        },
+        "postDisconnectUi": {
+          "stVeh": "0",
+          "stPed": "0",
+          "stInf": "-",
+          "stage1": "已断开",
+          "stage2": "已停止",
+          "envSummary": "v3.14 已移除 HSV 盲猜黑箱子与照片贴地。请先点击「① 连接抓首帧」，再点击「② 4 点地面快标 H」完成米制透视标定。"
+        },
+        "stateStatusAfterDisconnect": 404,
+        "presetFallbackResults": [
+          {
+            "index": 0,
+            "status": 502,
+            "ui": {
+              "stage1": "连接失败",
+              "stVeh": "0",
+              "stPed": "0",
+              "envSummary": "v3.14 已移除 HSV 盲猜黑箱子与照片贴地。请先点击「① 连接抓首帧」，再点击「② 4 点地面快标 H」完成米制透视标定。"
+            }
+          },
+          {
+            "index": 1,
+            "status": 502,
+            "ui": {
+              "stage1": "连接失败",
+              "stVeh": "0",
+              "stPed": "0",
+              "envSummary": "v3.14 已移除 HSV 盲猜黑箱子与照片贴地。请先点击「① 连接抓首帧」，再点击「② 4 点地面快标 H」完成米制透视标定。"
+            }
+          },
+          {
+            "index": 2,
+            "status": 502,
+            "ui": {
+              "stage1": "连接失败",
+              "stVeh": "0",
+              "stPed": "0",
+              "envSummary": "v3.14 已移除 HSV 盲猜黑箱子与照片贴地。请先点击「① 连接抓首帧」，再点击「② 4 点地面快标 H」完成米制透视标定。"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "metrics": {
+    "maxVeh": 10,
+    "maxPed": 5,
+    "maxInf": 26,
+    "maxFps": 27,
+    "lastVeh": 5,
+    "lastPed": 4,
+    "lastInf": 23,
+    "lastFps": 25,
+    "samples": [
+      {
+        "tMs": 500,
+        "veh": 0,
+        "ped": 0,
+        "inf": 0,
+        "fps": 24
+      },
+      {
+        "tMs": 1000,
+        "veh": 0,
+        "ped": 0,
+        "inf": 0,
+        "fps": 27
+      },
+      {
+        "tMs": 1500,
+        "veh": 0,
+        "ped": 0,
+        "inf": 0,
+        "fps": 27
+      },
+      {
+        "tMs": 2000,
+        "veh": 4,
+        "ped": 4,
+        "inf": 24,
+        "fps": 22
+      },
+      {
+        "tMs": 2500,
+        "veh": 6,
+        "ped": 5,
+        "inf": 24,
+        "fps": 26
+      },
+      {
+        "tMs": 3000,
+        "veh": 6,
+        "ped": 4,
+        "inf": 24,
+        "fps": 25
+      },
+      {
+        "tMs": 3500,
+        "veh": 6,
+        "ped": 4,
+        "inf": 24,
+        "fps": 25
+      },
+      {
+        "tMs": 4000,
+        "veh": 8,
+        "ped": 4,
+        "inf": 24,
+        "fps": 25
+      },
+      {
+        "tMs": 4500,
+        "veh": 10,
+        "ped": 4,
+        "inf": 22,
+        "fps": 24
+      },
+      {
+        "tMs": 5000,
+        "veh": 9,
+        "ped": 3,
+        "inf": 24,
+        "fps": 25
+      },
+      {
+        "tMs": 5500,
+        "veh": 6,
+        "ped": 4,
+        "inf": 26,
+        "fps": 24
+      },
+      {
+        "tMs": 6000,
+        "veh": 5,
+        "ped": 4,
+        "inf": 23,
+        "fps": 25
+      }
+    ]
+  },
+  "screenshots": [
+    "/Users/waitforpro/source/digitwin/gas-station/digitwin-gas-station-sr-v3.12/tests/artifacts/e2e_index.png",
+    "/Users/waitforpro/source/digitwin/gas-station/digitwin-gas-station-sr-v3.12/tests/artifacts/e2e_v312_preview.png",
+    "/Users/waitforpro/source/digitwin/gas-station/digitwin-gas-station-sr-v3.12/tests/artifacts/e2e_calib_modal.png",
+    "/Users/waitforpro/source/digitwin/gas-station/digitwin-gas-station-sr-v3.12/tests/artifacts/e2e_live_m3u8.png",
+    "/Users/waitforpro/source/digitwin/gas-station/digitwin-gas-station-sr-v3.12/tests/artifacts/e2e_disconnected.png"
+  ],
+  "trace": "/Users/waitforpro/source/digitwin/gas-station/digitwin-gas-station-sr-v3.12/tests/artifacts/trace.zip",
+  "pageErrors": [],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+    "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+    "Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+  ],
+  "passed": true
+}

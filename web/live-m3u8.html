@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>Digitwin 实时 m3u8 · 特斯拉 SR 3D 驾驶环境可视化 (v3.14)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #060a12; color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      overflow: hidden; user-select: none;
+    }
+    #canvas-wrap { position: fixed; inset: 0; }
+    .panel {
+      background: rgba(10, 16, 28, 0.86);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .hud-top {
+      position: fixed; top: 12px; left: 14px; right: 14px;
+      display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+      padding: 8px 12px; z-index: 20;
+    }
+    .brand-title { font-size: 13.5px; font-weight: 700; color: #f8fafc; white-space: nowrap; }
+    .ver-badge {
+      font-size: 10px; font-weight: 700; color: #0ea5e9;
+      background: rgba(14, 165, 233, 0.16); border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 6px; padding: 2px 6px;
+    }
+    .nav-link {
+      text-decoration: none; font-size: 11.5px; color: #cbd5e1;
+      background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 7px; padding: 5px 9px; transition: all 0.15s;
+    }
+    .nav-link:hover { border-color: #38bdf8; color: #fff; }
+    select, input[type="text"], input[type="number"] {
+      background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.32); border-radius: 8px;
+      padding: 6px 9px; font-size: 12px; outline: none;
+    }
+    input[type="text"] { flex: 1; min-width: 210px; }
+    input[type="text"]:focus, input[type="number"]:focus { border-color: #38bdf8; }
+    button {
+      background: rgba(30, 41, 59, 0.88); color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 8px; padding: 6px 10px; font-size: 12px;
+      cursor: pointer; transition: all 0.15s ease; white-space: nowrap;
+    }
+    button:hover { border-color: #38bdf8; color: #fff; }
+    button.active {
+      background: rgba(14, 165, 233, 0.30); border-color: #38bdf8;
+      color: #e0f2fe; font-weight: 600;
+    }
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      border-color: #38bdf8; color: #fff; font-weight: 600;
+    }
+    button.accent {
+      background: linear-gradient(135deg, #059669, #10b981);
+      border-color: #34d399; color: #fff; font-weight: 600;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .sidebar {
+      position: fixed; top: 68px; left: 14px; bottom: 16px; width: 284px;
+      display: flex; flex-direction: column; gap: 9px; z-index: 15;
+      pointer-events: none; overflow-y: auto;
+    }
+    .sidebar > * { pointer-events: auto; }
+    .card { padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
+    .card-hdr { display: flex; justify-content: space-between; align-items: center; }
+    .card-hdr h3 { font-size: 12px; font-weight: 600; color: #f8fafc; }
+    .pill {
+      font-size: 10px; padding: 2px 7px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .pill.ok { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.38); }
+    .pill.warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(245, 158, 11, 0.38); }
+    .hint { font-size: 10.5px; color: #94a3b8; line-height: 1.45; }
+    .frame0-thumb {
+      width: 100%; aspect-ratio: 16 / 10; object-fit: cover;
+      border-radius: 8px; border: 1px solid rgba(56, 189, 248, 0.3);
+      background: #020617; display: none; cursor: crosshair;
+    }
+    .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .stat-box {
+      background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.15);
+      border-radius: 7px; padding: 5px 2px; text-align: center;
+    }
+    .stat-val { font-size: 13.5px; font-weight: 700; color: #38bdf8; }
+    .stat-lbl { font-size: 9.5px; color: #94a3b8; margin-top: 1px; }
+    .toggle-row { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #cbd5e1; }
+    .toggle-row input { accent-color: #38bdf8; cursor: pointer; }
+    .log-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px; color: #94a3b8; line-height: 1.45;
+      max-height: 120px; overflow-y: auto; white-space: pre-wrap;
+    }
+    .detail-row {
+      display: flex; justify-content: space-between; font-size: 11px;
+      padding: 3px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .detail-row:last-child { border-bottom: none; }
+
+    /* 右下角紧凑画中画实时对比窗 */
+    .pip-window {
+      position: fixed; right: 16px; bottom: 16px; width: 320px;
+      z-index: 18; overflow: hidden; display: flex; flex-direction: column;
+    }
+    .pip-window.collapsed .pip-body { display: none; }
+    .pip-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 9px; background: rgba(15, 23, 42, 0.94);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2); gap: 6px;
+    }
+    .pip-title { font-size: 11.5px; font-weight: 600; color: #e2e8f0; }
+    .pip-actions { display: flex; gap: 4px; }
+    .pip-actions button { padding: 2px 6px; font-size: 10.5px; border-radius: 5px; }
+    .pip-body {
+      position: relative; background: #020617; aspect-ratio: 4 / 3;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    #mjpeg-img { width: 100%; height: 100%; object-fit: contain; display: none; }
+    #pip-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .pip-placeholder { font-size: 11px; color: #64748b; padding: 12px; text-align: center; }
+
+    /* 首帧 4 点地面快标弹窗 */
+    .calib-backdrop {
+      position: fixed; inset: 0; z-index: 40;
+      background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .calib-backdrop.open { display: flex; }
+    .calib-modal {
+      width: min(760px, 95vw); padding: 14px 16px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .calib-canvas-wrap {
+      position: relative; width: 100%; background: #020617;
+      border-radius: 10px; overflow: hidden; border: 1px solid rgba(56, 189, 248, 0.35);
+      display: flex; align-items: center; justify-content: center;
+    }
+    #calib-canvas {
+      max-width: 100%; max-height: 58vh; cursor: crosshair; display: block;
+    }
+    .calib-controls {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 8px;
+    }
+    .calib-dims { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1; }
+    .calib-dims input { width: 68px; text-align: center; }
+
+    .sr-badge-bottom {
+      position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+      padding: 5px 14px; border-radius: 999px; font-size: 11px; color: #bae6fd;
+      background: rgba(10, 16, 28, 0.78); border: 1px solid rgba(56, 189, 248, 0.3);
+      pointer-events: none; z-index: 12;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div class="panel hud-top">
+    <span class="brand-title">Digitwin 实时 SR 3D</span>
+    <span class="ver-badge">v3.14</span>
+    <a class="nav-link" href="/index.html">工作台</a>
+    <a class="nav-link" href="/v3.12-preview.html">v3.12 预览</a>
+    <select id="preset-select" title="3 路 QuickTime 可用 m3u8 预设流">
+      <option value="REDACTED_STREAM_URL">路口 A（演示路口 A）</option>
+      <option value="REDACTED_STREAM_URL">路口 B（演示路口 B）</option>
+      <option value="REDACTED_STREAM_URL">路口 C（实时服务区流）</option>
+    </select>
+    <input id="url-input" type="text" value="REDACTED_STREAM_URL" />
+    <button id="btn-connect" class="primary">① 连接抓首帧</button>
+    <button id="btn-calib" disabled>② 4 点地面快标 H</button>
+    <button id="btn-start" class="accent" disabled>③ 启动 YOLO11</button>
+    <button id="btn-disconnect">断开</button>
+    <button id="btn-cam-sr" class="active">SR 斜俯视</button>
+    <button id="btn-cam-ipc">监控视角</button>
+    <button id="btn-cam-top">正顶视</button>
+    <button id="btn-theme">昼/夜: 自动</button>
+  </div>
+
+  <div class="sidebar">
+    <div class="panel card">
+      <div class="card-hdr">
+        <h3>阶段一 · 首帧 4 点地面快标 H</h3>
+        <span class="pill warn" id="stage1-pill">未连接</span>
+      </div>
+      <div class="hint" id="env-summary">v3.14 已移除 HSV 盲猜黑箱子与照片贴地。请先点击「① 连接抓首帧」，再点击「② 4 点地面快标 H」完成米制透视标定。</div>
+      <img id="frame0-thumb" class="frame0-thumb" alt="首帧参考（点击打开 4 点快标）" title="点击打开首帧 4 点地面快标" />
+    </div>
+
+    <div class="panel card">
+      <div class="card-hdr">
+        <h3>阶段二 · 后端 YOLO11 实时感知</h3>
+        <span class="pill" id="stage2-pill">待启动</span>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-box"><div class="stat-val" id="st-veh">0</div><div class="stat-lbl">车辆</div></div>
+        <div class="stat-box"><div class="stat-val" id="st-ped">0</div><div class="stat-lbl">行人</div></div>
+        <div class="stat-box"><div class="stat-val" id="st-inf">-</div><div class="stat-lbl">YOLO ms</div></div>
+        <div class="stat-box"><div class="stat-val" id="st-fps">60</div><div class="stat-lbl">3D FPS</div></div>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:11px; color:#cbd5e1;">
+        <span>YOLO 置信度阈值</span><span id="val-conf">0.18</span>
+      </div>
+      <input id="rng-conf" type="range" min="0.10" max="0.65" step="0.02" value="0.18" style="width:100%; accent-color:#38bdf8;" />
+      <label class="toggle-row"><span>离车/反向入车交接隔离 (&gt;95°)</span><input id="chk-guard" type="checkbox" checked /></label>
+      <label class="toggle-row"><span>远景小目标过滤</span><input id="chk-far" type="checkbox" /></label>
+      <label class="toggle-row"><span>3D 空间去重 (NMS)</span><input id="chk-nms" type="checkbox" checked /></label>
+    </div>
+
+    <div class="panel card">
+      <div class="card-hdr"><h3>目标详情 (点击 3D 车/人)</h3></div>
+      <div id="detail-body" class="hint">点击 3D 场景中的卡车、轿车或行人，查看真实 YOLO11 追踪 ID、坐标、速度与朝向。</div>
+    </div>
+
+    <div class="panel card">
+      <div class="card-hdr"><h3>实时管线日志</h3></div>
+      <div id="log-box" class="log-box">[v3.14 就绪] 纯净特斯拉 SR 空间 · 无假数据 · 无照片贴地 · 无 HSV 盲猜</div>
+    </div>
+  </div>
+
+  <!-- 右下角画中画实时对比窗 -->
+  <div class="panel pip-window" id="pip-window">
+    <div class="pip-header">
+      <span class="pip-title">实时画面对比 (MJPEG)</span>
+      <div class="pip-actions">
+        <button id="btn-pip-ann">标注：关</button>
+        <button id="btn-pip-col">收起</button>
+      </div>
+    </div>
+    <div class="pip-body">
+      <img id="mjpeg-img" alt="实时画面" />
+      <canvas id="pip-canvas"></canvas>
+      <div id="pip-placeholder" class="pip-placeholder">连接 m3u8 后显示实时监控画面</div>
+    </div>
+  </div>
+
+  <!-- 首帧 4 点地面快标解算 H 弹窗 -->
+  <div class="calib-backdrop" id="calib-backdrop">
+    <div class="panel calib-modal">
+      <div class="card-hdr">
+        <h3>首帧 4 点地面快标 · 解算单应矩阵 H（顺时针：1近左 → 2近右 → 3远右 → 4远左）</h3>
+        <span class="pill" id="calib-pt-pill">已选 0 / 4 点</span>
+      </div>
+      <div class="calib-canvas-wrap">
+        <canvas id="calib-canvas"></canvas>
+      </div>
+      <div class="calib-controls">
+        <div class="calib-dims">
+          <label>区域宽 W (m): <input id="inp-calib-w" type="number" min="2" max="80" step="0.5" value="12.0" /></label>
+          <label>区域长 L (m): <input id="inp-calib-l" type="number" min="2" max="120" step="0.5" value="24.0" /></label>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button id="btn-calib-undo">撤销一点</button>
+          <button id="btn-calib-clear">清空重选</button>
+          <button id="btn-calib-close">取消</button>
+          <button id="btn-calib-apply" class="primary" disabled>解算 H 并应用</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sr-badge-bottom">v3.14 Tesla SR 3D · 首帧 4 点快标 H + 后端 YOLO11 实时驱动（零假数据 / 零照片贴地 / 零 HSV 黑箱）</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ==================== 1. Three.js 特斯拉 SR 纯净 3D 场景 ====================
+    const wrap = document.getElementById('canvas-wrap');
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x070d19, 0.010);
+
+    const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.2, 260);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+
+    // 天空渐变穹顶
+    const skyUniforms = {
+      topColor: { value: new THREE.Color(0x071021) },
+      horizonColor: { value: new THREE.Color(0x13223a) },
+    };
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(180, 28, 20),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyUniforms,
+        vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+        fragmentShader: `
+          uniform vec3 topColor; uniform vec3 horizonColor; varying vec3 vPos;
+          void main(){
+            float h = clamp(normalize(vPos).y, 0.0, 1.0);
+            gl_FragColor = vec4(mix(horizonColor, topColor, smoothstep(0.0, 0.55, h)), 1.0);
+          }
+        `
+      })
+    );
+    scene.add(skyDome);
+
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 1.18);
+    scene.add(hemiLight);
+    const dirLight = new THREE.DirectionalLight(0xe0f2fe, 1.48);
+    dirLight.position.set(16, 32, 18);
+    scene.add(dirLight);
+
+    // 地面基底（纯净哑光柏油 + 1m/2m 米制网格 + 同心距离环，严禁照片贴地）
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x0d1526, roughness: 0.9, metalness: 0.08 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    const grid = new THREE.GridHelper(100, 50, 0x1e3a5f, 0x111d33);
+    grid.position.set(0, 0.015, -14);
+    scene.add(grid);
+
+    const ringsGroup = new THREE.Group();
+    [10, 20, 32].forEach(r => {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(r - 0.06, r + 0.06, 64),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(0, 0.02, 4);
+      ringsGroup.add(ring);
+    });
+    scene.add(ringsGroup);
+
+    const calibRefGroup = new THREE.Group(); // 4 点地面快标后的纯净米制标定参考框
+    const trafficGroup = new THREE.Group();  // 后端 YOLO11 实时驱动的 3D 车辆与行人
+    scene.add(calibRefGroup, trafficGroup);
+
+    const CAM_PRESETS = {
+      sr:  { pos: [0.0, 16.0, 22.0], target: [0.0, 0.6, -12.0], fov: 46 },
+      ipc: { pos: [0.0,  6.2, 13.5], target: [0.0, 1.4, -18.0], fov: 44 },
+      top: { pos: [0.0, 44.0, -10.0], target: [0.0, 0.0, -12.0], fov: 48 },
+    };
+    function applyCam(mode) {
+      const c = CAM_PRESETS[mode];
+      camera.fov = c.fov; camera.updateProjectionMatrix();
+      camera.position.set(...c.pos);
+      controls.target.set(...c.target);
+      controls.update();
+      ['sr', 'ipc', 'top'].forEach(k => document.getElementById(`btn-cam-${k}`).classList.toggle('active', k === mode));
+    }
+    applyCam('sr');
+
+    let themeMode = 'auto';
+    function applyTheme(mode) {
+      const isDay = mode === 'day';
+      if (isDay) {
+        skyUniforms.topColor.value.setHex(0x2563eb);
+        skyUniforms.horizonColor.value.setHex(0xbae6fd);
+        scene.fog.color.setHex(0x93c5fd);
+        scene.fog.density = 0.005;
+        groundMat.color.setHex(0x475569);
+        hemiLight.intensity = 1.6;
+        dirLight.intensity = 2.0;
+      } else {
+        skyUniforms.topColor.value.setHex(0x060d1c);
+        skyUniforms.horizonColor.value.setHex(0x13223a);
+        scene.fog.color.setHex(0x070d19);
+        scene.fog.density = 0.010;
+        groundMat.color.setHex(0x0d1526);
+        hemiLight.intensity = 1.18;
+        dirLight.intensity = 1.48;
+      }
+    }
+
+    function disposeGroup(g) {
+      while (g.children.length) {
+        const obj = g.children[0];
+        g.remove(obj);
+        obj.traverse(ch => {
+          if (ch.geometry) ch.geometry.dispose();
+          if (ch.material) {
+            if (Array.isArray(ch.material)) ch.material.forEach(m => m.dispose());
+            else ch.material.dispose();
+          }
+        });
+      }
+    }
+
+    // ==================== 2. 渲染 4 点快标米制地面参考框（无 HSV 黑箱子） ====================
+    function renderCalibGroundQuad(env) {
+      disposeGroup(calibRefGroup);
+      if (themeMode === 'auto') {
+        applyTheme(env.suggestedPeriod === 'day' ? 'day' : 'night');
+      }
+      const quad = env.calibQuadWorld || [];
+      if (quad.length !== 4) return;
+
+      const pts = quad.map(([x, z]) => new THREE.Vector3(x, 0.05, z));
+      pts.push(pts[0].clone());
+      const borderGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      const borderMat = new THREE.LineBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.9 });
+      calibRefGroup.add(new THREE.Line(borderGeo, borderMat));
+
+      // 内部车道参考虚线（沿纵深方向三等分）
+      const [p0, p1, p2, p3] = quad;
+      for (const t of [0.333, 0.667]) {
+        const ax = p0[0] + (p1[0] - p0[0]) * t;
+        const az = p0[1] + (p1[1] - p0[1]) * t;
+        const bx = p3[0] + (p2[0] - p3[0]) * t;
+        const bz = p3[1] + (p2[1] - p3[1]) * t;
+        const lGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(ax, 0.04, az),
+          new THREE.Vector3(bx, 0.04, bz),
+        ]);
+        const lMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 });
+        calibRefGroup.add(new THREE.Line(lGeo, lMat));
+      }
+
+      // 四个米制标定角点发光标记
+      const markerMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+      quad.forEach(([x, z]) => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.08, 16), markerMat);
+        m.position.set(x, 0.05, z);
+        calibRefGroup.add(m);
+      });
+    }
+
+    // ==================== 3. 特斯拉 SR 风格 3D 立体车/人模型 ====================
+    function createSRTargetMesh(kind, subKind) {
+      const grp = new THREE.Group();
+      if (kind === 'pedestrian') {
+        const col = 0x38bdf8;
+        const mat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.25, roughness: 0.45 });
+        const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.8, 10), mat); legs.position.y = 0.4; grp.add(legs);
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.58, 12), mat); torso.position.y = 1.09; grp.add(torso);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), mat); head.position.y = 1.54; grp.add(head);
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.28, 24), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.7 }));
+        ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; grp.add(ring);
+        return grp;
+      }
+
+      if (subKind === 'truck') {
+        const w = 2.45, l = 9.2;
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.94, 2.35, 2.35), new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.35, metalness: 0.45 }));
+        cab.position.set(0, 1.55, l / 2 - 1.25); grp.add(cab);
+        const wind = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 0.85, 0.1), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.9 }));
+        wind.position.set(0, 2.05, l / 2 - 0.06); grp.add(wind);
+        const cargo = new THREE.Mesh(new THREE.BoxGeometry(w, 2.75, 6.45), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45, metalness: 0.25 }));
+        cargo.position.set(0, 1.85, -1.25); grp.add(cargo);
+        const hlMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+        [-0.85, 0.85].forEach(lx => {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.08), hlMat);
+          hl.position.set(lx, 0.78, l / 2 - 0.04); grp.add(hl);
+        });
+        const tlMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+        [-0.85, 0.85].forEach(lx => {
+          const tl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.08), tlMat);
+          tl.position.set(lx, 0.78, -l / 2 + 0.04); grp.add(tl);
+        });
+        const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 0.3, 0.03, l + 0.3)), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78 }));
+        frame.position.y = 0.04; grp.add(frame);
+        return grp;
+      }
+
+      const spec = {
+        bus:        [2.45, 2.85, 9.5, 0xfbbf24],
+        motorcycle: [0.78, 1.12, 2.0, 0xf472b6],
+        car:        [1.85, 1.42, 4.45, 0xe2e8f0],
+      }[subKind] || [1.85, 1.42, 4.45, 0xe2e8f0];
+      const [w, h, l, col] = spec;
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.52, l), new THREE.MeshStandardMaterial({ color: col, roughness: 0.32, metalness: 0.45 }));
+      body.position.y = 0.24 + (h * 0.52) / 2; grp.add(body);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, h * 0.38, l * 0.52), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.18, metalness: 0.85 }));
+      cabin.position.set(0, 0.24 + h * 0.52 + (h * 0.38) / 2 - 0.03, -l * 0.04); grp.add(cabin);
+      const hlMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      [-w * 0.34, w * 0.34].forEach(lx => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.11, 0.06), hlMat);
+        m.position.set(lx, 0.52, l / 2 + 0.02); grp.add(m);
+      });
+      const tlMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      [-w * 0.34, w * 0.34].forEach(lx => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.11, 0.06), tlMat);
+        m.position.set(lx, 0.52, -l / 2 - 0.02); grp.add(m);
+      });
+      const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 0.25, 0.02, l + 0.25)), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 }));
+      frame.position.y = 0.03; grp.add(frame);
+      return grp;
+    }
+
+    function shortestAngleLerp(a, b, t) {
+      const diff = ((b - a + 540) % 360) - 180;
+      return (a + diff * t + 360) % 360;
+    }
+
+    // ==================== 4. 首帧 4 点地面快标交互 ====================
+    let sessionId = null;
+    let pollTimer = null;
+    let annEnabled = false;
+    let lastBoxes = [];
+    let streamRes = [352, 288];
+    const renderTracks = new Map();
+    let selectedId = null;
+
+    const calibImg = new Image();
+    let calibPts = []; // [[px, py], ...] in original image resolution
+    const PT_LABELS = ['1 近左', '2 近右', '3 远右', '4 远左'];
+
+    function drawCalibCanvas() {
+      const canvas = document.getElementById('calib-canvas');
+      const ctx = canvas.getContext('2d');
+      if (!calibImg.naturalWidth) return;
+      canvas.width = calibImg.naturalWidth;
+      canvas.height = calibImg.naturalHeight;
+      ctx.drawImage(calibImg, 0, 0);
+
+      if (calibPts.length >= 2) {
+        ctx.save();
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = Math.max(2, canvas.width / 220);
+        ctx.beginPath();
+        ctx.moveTo(calibPts[0][0], calibPts[0][1]);
+        for (let i = 1; i < calibPts.length; i++) ctx.lineTo(calibPts[i][0], calibPts[i][1]);
+        if (calibPts.length === 4) {
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
+          ctx.fill();
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      calibPts.forEach(([x, y], idx) => {
+        ctx.save();
+        ctx.fillStyle = '#34d399';
+        ctx.strokeStyle = '#020617';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(5, canvas.width / 80), 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = 'rgba(2,6,23,0.82)';
+        ctx.fillRect(x + 8, y - 16, 54, 16);
+        ctx.fillStyle = '#ecfdf5';
+        ctx.font = `bold ${Math.max(11, Math.round(canvas.width / 32))}px sans-serif`;
+        ctx.fillText(PT_LABELS[idx], x + 11, y - 4);
+        ctx.restore();
+      });
+
+      document.getElementById('calib-pt-pill').textContent = `已选 ${calibPts.length} / 4 点`;
+      document.getElementById('btn-calib-apply').disabled = calibPts.length !== 4;
+    }
+
+    function openCalibModal() {
+      if (!sessionId || !calibImg.src) return;
+      document.getElementById('calib-backdrop').classList.add('open');
+      drawCalibCanvas();
+    }
+
+    document.getElementById('calib-canvas').addEventListener('click', e => {
+      if (calibPts.length >= 4 || !calibImg.naturalWidth) return;
+      const canvas = e.currentTarget;
+      const rect = canvas.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) / rect.width) * calibImg.naturalWidth;
+      const py = ((e.clientY - rect.top) / rect.height) * calibImg.naturalHeight;
+      calibPts.push([Number(px.toFixed(1)), Number(py.toFixed(1))]);
+      drawCalibCanvas();
+    });
+
+    document.getElementById('btn-calib-undo').onclick = () => { calibPts.pop(); drawCalibCanvas(); };
+    document.getElementById('btn-calib-clear').onclick = () => { calibPts = []; drawCalibCanvas(); };
+    document.getElementById('btn-calib-close').onclick = () => document.getElementById('calib-backdrop').classList.remove('open');
+
+    document.getElementById('btn-calib-apply').onclick = async () => {
+      if (!sessionId || calibPts.length !== 4) return;
+      const widthM = parseFloat(document.getElementById('inp-calib-w').value) || 12.0;
+      const lengthM = parseFloat(document.getElementById('inp-calib-l').value) || 24.0;
+      try {
+        const res = await fetch(`/api/live/${sessionId}/calibrate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ points: calibPts, widthM, lengthM }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        renderCalibGroundQuad(data.environment);
+        disposeGroup(trafficGroup);
+        renderTracks.clear();
+        document.getElementById('stage1-pill').textContent = '4 点 H 已标定';
+        document.getElementById('stage1-pill').className = 'pill ok';
+        document.getElementById('env-summary').textContent = data.environment.calibrationNote;
+        document.getElementById('calib-backdrop').classList.remove('open');
+        addLog(`4 点地面快标完成：${widthM}m × ${lengthM}m，重投影残差 ${data.environment.reprojErrorM}m`);
+      } catch (err) {
+        addLog(`标定失败：${err.message}`);
+      }
+    };
+
+    // ==================== 5. 会话控制与后端 YOLO11 轮询 ====================
+    function addLog(msg) {
+      const box = document.getElementById('log-box');
+      const ts = new Date().toTimeString().slice(0, 8);
+      box.textContent += `\n[${ts}] ${msg}`;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function renderPipBoxes() {
+      const canvas = document.getElementById('pip-canvas');
+      const ctx = canvas.getContext('2d');
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (canvas.width !== Math.round(rect.width) || canvas.height !== Math.round(rect.height)) {
+        canvas.width = Math.round(rect.width); canvas.height = Math.round(rect.height);
+      }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!annEnabled || !lastBoxes.length) return;
+
+      const [vw, vh] = streamRes;
+      const vidR = vw / vh, boxR = canvas.width / canvas.height;
+      let dw = canvas.width, dh = canvas.height, ox = 0, oy = 0;
+      if (vidR > boxR) { dh = canvas.width / vidR; oy = (canvas.height - dh) / 2; }
+      else { dw = canvas.height * vidR; ox = (canvas.width - dw) / 2; }
+      const sx = dw / vw, sy = dh / vh;
+
+      for (const b of lastBoxes) {
+        const [x1, y1, x2, y2] = b.bbox;
+        const x = ox + x1 * sx, y = oy + y1 * sy, w = (x2 - x1) * sx, h = (y2 - y1) * sy;
+        ctx.save();
+        ctx.strokeStyle = b.accepted ? '#38bdf8' : 'rgba(148,163,184,0.45)';
+        ctx.lineWidth = b.accepted ? 1.6 : 1;
+        if (!b.accepted) ctx.setLineDash([3, 3]);
+        ctx.strokeRect(x, y, w, h);
+        if (b.accepted) {
+          ctx.fillStyle = 'rgba(2,6,23,0.75)';
+          ctx.fillRect(x, Math.max(2, y - 14), 72, 13);
+          ctx.fillStyle = '#e0f2fe'; ctx.font = '10px sans-serif';
+          ctx.fillText(b.label, x + 3, Math.max(11, y - 4));
+        }
+        ctx.restore();
+      }
+    }
+
+    async function syncConfig() {
+      if (!sessionId) return;
+      await fetch(`/api/live/${sessionId}/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          confThresh: parseFloat(document.getElementById('rng-conf').value),
+          useIdGuard: document.getElementById('chk-guard').checked,
+          useFarFilter: document.getElementById('chk-far').checked,
+          useNms: document.getElementById('chk-nms').checked,
+        }),
+      }).catch(() => {});
+    }
+
+    function resetLiveSessionUI() {
+      disposeGroup(trafficGroup);
+      disposeGroup(calibRefGroup);
+      renderTracks.clear();
+      lastBoxes = [];
+      renderPipBoxes();
+      selectedId = null;
+      calibPts = [];
+      document.getElementById('st-veh').textContent = '0';
+      document.getElementById('st-ped').textContent = '0';
+      document.getElementById('st-inf').textContent = '-';
+      const thumb = document.getElementById('frame0-thumb');
+      thumb.style.display = 'none';
+      thumb.removeAttribute('src');
+      const mjpeg = document.getElementById('mjpeg-img');
+      mjpeg.style.display = 'none';
+      mjpeg.removeAttribute('src');
+      document.getElementById('pip-placeholder').style.display = 'block';
+      document.getElementById('env-summary').textContent =
+        'v3.14 已移除 HSV 盲猜黑箱子与照片贴地。请先点击「① 连接抓首帧」，再点击「② 4 点地面快标 H」完成米制透视标定。';
+    }
+
+    async function pollLiveState() {
+      const reqSid = sessionId;
+      if (!reqSid) return;
+      try {
+        const res = await fetch(`/api/live/${reqSid}/state`);
+        if (!sessionId || sessionId !== reqSid) return;
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!sessionId || sessionId !== reqSid) return;
+        streamRes = data.resolution || [352, 288];
+        lastBoxes = data.boxes || [];
+        renderPipBoxes();
+
+        const targets = data.targets || [];
+        let vCnt = 0, pCnt = 0;
+        const seen = new Set();
+        const now = performance.now();
+
+        for (const t of targets) {
+          seen.add(t.id);
+          if (t.kind === 'vehicle') vCnt++; else pCnt++;
+          if (!renderTracks.has(t.id)) {
+            const mesh = createSRTargetMesh(t.kind, t.subKind);
+            mesh.userData.trackId = t.id;
+            mesh.position.set(t.x, 0, t.z);
+            mesh.rotation.y = THREE.MathUtils.degToRad(t.headingDeg);
+            trafficGroup.add(mesh);
+            renderTracks.set(t.id, { mesh, meta: t, targetX: t.x, targetZ: t.z, targetH: t.headingDeg, lastSeen: now });
+          } else {
+            const st = renderTracks.get(t.id);
+            st.meta = t; st.targetX = t.x; st.targetZ = t.z; st.targetH = t.headingDeg; st.lastSeen = now;
+          }
+        }
+
+        for (const [id, st] of renderTracks.entries()) {
+          if (!seen.has(id) && now - st.lastSeen > 800) {
+            trafficGroup.remove(st.mesh);
+            st.mesh.traverse(c => {
+              if (c.geometry) c.geometry.dispose();
+              if (c.material) {
+                if (Array.isArray(c.material)) c.material.forEach(m => m.dispose());
+                else c.material.dispose();
+              }
+            });
+            renderTracks.delete(id);
+          }
+        }
+
+        document.getElementById('st-veh').textContent = vCnt;
+        document.getElementById('st-ped').textContent = pCnt;
+        document.getElementById('st-inf').textContent = data.inferMs ? Math.round(data.inferMs) : '-';
+      } catch {}
+    }
+
+    document.getElementById('preset-select').onchange = e => {
+      document.getElementById('url-input').value = e.target.value;
+    };
+
+    document.getElementById('btn-connect').onclick = async () => {
+      const url = document.getElementById('url-input').value.trim();
+      if (!url) return;
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      sessionId = null;
+      resetLiveSessionUI();
+      document.getElementById('btn-calib').disabled = true;
+      document.getElementById('btn-start').disabled = true;
+      document.getElementById('stage2-pill').textContent = '待启动';
+      document.getElementById('stage2-pill').className = 'pill';
+      document.getElementById('stage1-pill').textContent = '连接中...';
+      addLog('阶段一：正在连接 m3u8 并抓取首帧...');
+      try {
+        const res = await fetch('/api/live/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        sessionId = data.sessionId;
+        const env = data.environment;
+        calibPts = [];
+
+        const thumb = document.getElementById('frame0-thumb');
+        thumb.src = data.frame0Url;
+        thumb.style.display = 'block';
+        calibImg.onload = () => drawCalibCanvas();
+        calibImg.src = data.frame0Url;
+
+        renderCalibGroundQuad(env);
+        document.getElementById('stage1-pill').textContent = '待 4 点快标';
+        document.getElementById('stage1-pill').className = 'pill warn';
+        document.getElementById('env-summary').textContent =
+          `首帧 ${env.resolution[0]}×${env.resolution[1]} 已就绪（亮度 ${env.luma}）。点击上方「② 4 点地面快标 H」或缩略图进行标定。`;
+
+        const mjpeg = document.getElementById('mjpeg-img');
+        mjpeg.src = data.mjpegUrl;
+        mjpeg.style.display = 'block';
+        document.getElementById('pip-placeholder').style.display = 'none';
+
+        document.getElementById('btn-calib').disabled = false;
+        document.getElementById('btn-start').disabled = false;
+        addLog(`阶段一完成：会话 ${sessionId} 首帧已获取（${env.resolution[0]}×${env.resolution[1]}）`);
+      } catch (err) {
+        sessionId = null;
+        resetLiveSessionUI();
+        document.getElementById('btn-calib').disabled = true;
+        document.getElementById('btn-start').disabled = true;
+        document.getElementById('stage1-pill').textContent = '连接失败';
+        document.getElementById('stage1-pill').className = 'pill warn';
+        document.getElementById('stage2-pill').textContent = '待启动';
+        document.getElementById('stage2-pill').className = 'pill';
+        addLog(`连接失败：${err.message}`);
+      }
+    };
+
+    document.getElementById('btn-calib').onclick = openCalibModal;
+    document.getElementById('frame0-thumb').onclick = openCalibModal;
+
+    document.getElementById('btn-start').onclick = async () => {
+      if (!sessionId) return;
+      await syncConfig();
+      const res = await fetch(`/api/live/${sessionId}/start`, { method: 'POST' });
+      if (res.ok) {
+        document.getElementById('stage2-pill').textContent = 'YOLO11 运行中';
+        document.getElementById('stage2-pill').className = 'pill ok';
+        addLog('阶段二已启动：后端 YOLO11 实时检测车/人并驱动 3D 模型');
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(pollLiveState, 220);
+      }
+    };
+
+    document.getElementById('btn-disconnect').onclick = async () => {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      const sid = sessionId;
+      sessionId = null;
+      if (sid) {
+        try {
+          const res = await fetch(`/api/live/${sid}/disconnect`, { method: 'POST' });
+          const data = await res.json().catch(() => ({}));
+          if (data && data.threadExited === false) {
+            addLog(`警告：会话 ${sid} 断开完成，但 threadExited=false（线程未在超时内退出）`);
+          } else {
+            addLog(`会话 ${sid} 已断开，threadExited=${data.threadExited}`);
+          }
+        } catch (err) {
+          addLog(`断开请求异常：${err.message}`);
+        }
+      }
+      resetLiveSessionUI();
+      document.getElementById('stage1-pill').textContent = '已断开';
+      document.getElementById('stage1-pill').className = 'pill warn';
+      document.getElementById('stage2-pill').textContent = '已停止';
+      document.getElementById('stage2-pill').className = 'pill';
+      document.getElementById('btn-calib').disabled = true;
+      document.getElementById('btn-start').disabled = true;
+      addLog('会话已断开并释放后端拉流线程');
+    };
+
+    document.getElementById('btn-cam-sr').onclick = () => applyCam('sr');
+    document.getElementById('btn-cam-ipc').onclick = () => applyCam('ipc');
+    document.getElementById('btn-cam-top').onclick = () => applyCam('top');
+
+    document.getElementById('btn-theme').onclick = e => {
+      themeMode = themeMode === 'auto' ? 'day' : themeMode === 'day' ? 'night' : 'auto';
+      e.target.textContent = `昼/夜: ${themeMode === 'auto' ? '自动' : themeMode === 'day' ? '白天' : '夜晚'}`;
+      if (themeMode !== 'auto') applyTheme(themeMode);
+    };
+
+    document.getElementById('rng-conf').oninput = e => {
+      document.getElementById('val-conf').textContent = parseFloat(e.target.value).toFixed(2);
+      syncConfig();
+    };
+    ['chk-guard', 'chk-far', 'chk-nms'].forEach(id => {
+      document.getElementById(id).onchange = syncConfig;
+    });
+
+    document.getElementById('btn-pip-ann').onclick = e => {
+      annEnabled = !annEnabled;
+      e.target.textContent = annEnabled ? '标注：开' : '标注：关';
+      e.target.classList.toggle('active', annEnabled);
+      renderPipBoxes();
+    };
+    document.getElementById('btn-pip-col').onclick = e => {
+      const col = document.getElementById('pip-window').classList.toggle('collapsed');
+      e.target.textContent = col ? '展开' : '收起';
+    };
+
+    // 点击 3D 目标查看详情
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    renderer.domElement.addEventListener('pointerdown', e => {
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(trafficGroup.children, true);
+      if (hits.length) {
+        let obj = hits[0].object;
+        while (obj && !obj.userData.trackId) obj = obj.parent;
+        if (obj) selectedId = obj.userData.trackId;
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderPipBoxes();
+    });
+
+    // 主渲染循环（60fps 平滑插值）
+    let lastT = performance.now(), frames = 0, fpsT = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastT) / 1000, 0.1);
+      lastT = now;
+
+      for (const [, st] of renderTracks.entries()) {
+        st.mesh.position.x = THREE.MathUtils.lerp(st.mesh.position.x, st.targetX, Math.min(1, dt * 7));
+        st.mesh.position.z = THREE.MathUtils.lerp(st.mesh.position.z, st.targetZ, Math.min(1, dt * 7));
+        const curH = THREE.MathUtils.radToDeg(st.mesh.rotation.y);
+        st.mesh.rotation.y = THREE.MathUtils.degToRad(shortestAngleLerp(curH, st.targetH, Math.min(1, dt * 6)));
+      }
+
+      const detEl = document.getElementById('detail-body');
+      if (selectedId && renderTracks.has(selectedId)) {
+        const m = renderTracks.get(selectedId).meta;
+        detEl.innerHTML = `
+          <div class="detail-row"><span>ID / 类型</span><span>${m.id} (${m.subKind})</span></div>
+          <div class="detail-row"><span>米制坐标</span><span>(${m.x}m, ${m.z}m)</span></div>
+          <div class="detail-row"><span>置信度 / 朝向</span><span>${Math.round(m.conf * 100)}% · ${m.headingDeg}°</span></div>
+          <div class="detail-row"><span>速度 / 位移</span><span>${m.speedMps} m/s · ${m.totalMoved}m</span></div>
+        `;
+      } else {
+        if (selectedId && !renderTracks.has(selectedId)) selectedId = null;
+        detEl.textContent = '点击 3D 场景中的卡车、轿车或行人，查看真实 YOLO11 追踪 ID、坐标、速度与朝向。';
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      frames++;
+      if (now - fpsT >= 500) {
+        document.getElementById('st-fps').textContent = Math.round((frames * 1000) / (now - fpsT));
+        frames = 0; fpsT = now;
+      }
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+[
+  {
+    "id": "scene-couche-tard",
+    "name": "Couche-Tard 5岛油站（v3.9 交接防串号 + 远景过滤 + 平滑层次）",
+    "file": "scene-couche-tard.json",
+    "duration": 60.2,
+    "islandsCount": 5,
+    "sourceMode": "yolo-bytetrack",
+    "videoFile": "3777657-hd_1280_720_60fps.mp4",
+    "videoUrl": "./videos/3777657-hd_1280_720_60fps.mp4"
+  }
+]

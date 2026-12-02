@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>Digitwin 油站 SR 对比工作台（场景列表 + 视频画中画同步 + 上传解析）</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #070b12; color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      overflow: hidden; user-select: none;
+    }
+    #canvas-wrap { position: fixed; inset: 0; }
+
+    .panel {
+      background: rgba(10, 16, 28, 0.86);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.48);
+    }
+
+    /* 顶部栏 */
+    .hud-top {
+      position: fixed; top: 14px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 15; gap: 10px;
+    }
+    .hud-top > * { pointer-events: auto; }
+    .brand { padding: 10px 14px; }
+    .title { font-size: 14px; font-weight: 600; color: #f8fafc; }
+    .sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+    .btn-row { display: flex; gap: 6px; align-items: center; padding: 8px 10px; flex-wrap: wrap; }
+
+    button {
+      background: rgba(30, 41, 59, 0.85); color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 8px; padding: 6px 11px; font-size: 12px;
+      cursor: pointer; transition: all 0.16s ease;
+    }
+    button:hover { border-color: #38bdf8; color: #fff; }
+    button.active {
+      background: rgba(14, 165, 233, 0.28); border-color: #38bdf8;
+      color: #e0f2fe; font-weight: 600;
+    }
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      border-color: #38bdf8; color: #fff; font-weight: 600;
+    }
+    button.primary:hover { filter: brightness(1.1); }
+
+    /* 左侧边栏：场景列表 + 状态 + 详情 */
+    .sidebar {
+      position: fixed; top: 76px; left: 16px; bottom: 82px; width: 292px;
+      display: flex; flex-direction: column; gap: 10px; z-index: 14;
+      pointer-events: none;
+    }
+    .sidebar > * { pointer-events: auto; }
+    .scene-list-panel {
+      display: flex; flex-direction: column; padding: 12px;
+      flex: 1; min-height: 180px; overflow: hidden;
+    }
+    .panel-hdr {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px; gap: 8px;
+    }
+    .panel-hdr h3 { font-size: 13px; font-weight: 600; color: #f8fafc; }
+    .scene-items {
+      display: flex; flex-direction: column; gap: 8px;
+      overflow-y: auto; padding-right: 2px;
+    }
+    .scene-card {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 10px; padding: 10px; cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .scene-card:hover { border-color: rgba(56, 189, 248, 0.65); background: rgba(30, 41, 59, 0.85); }
+    .scene-card.active {
+      border-color: #38bdf8;
+      background: rgba(14, 165, 233, 0.16);
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    .scene-card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .scene-name { font-size: 13px; font-weight: 600; color: #f1f5f9; }
+    .badge {
+      font-size: 10px; padding: 2px 6px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16); color: #7dd3fc; white-space: nowrap;
+    }
+    .scene-meta {
+      font-size: 11px; color: #94a3b8; margin-top: 5px;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+    .dot.ok { background: #10b981; box-shadow: 0 0 6px #10b981; }
+    .dot.wait { background: #f59e0b; }
+
+    .stats-panel { padding: 10px 12px; }
+    .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .stat-card {
+      background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 8px; padding: 6px; text-align: center;
+    }
+    .stat-val { font-size: 15px; font-weight: 700; color: #38bdf8; }
+    .stat-lbl { font-size: 10px; color: #94a3b8; margin-top: 1px; }
+
+    .detail-panel { padding: 10px 12px; }
+    .detail-row {
+      display: flex; justify-content: space-between; font-size: 12px;
+      padding: 4px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .detail-row:last-child { border-bottom: none; }
+    .detail-row span:first-child { color: #94a3b8; }
+
+    /* 画中画同步视频小窗 */
+    .pip-window {
+      position: fixed; right: 18px; bottom: 86px; width: 380px;
+      z-index: 18; overflow: hidden; display: flex; flex-direction: column;
+      transition: width 0.2s ease;
+    }
+    .pip-window.size-sm { width: 290px; }
+    .pip-window.size-md { width: 400px; }
+    .pip-window.size-lg { width: 540px; }
+    .pip-window.collapsed .pip-body { display: none; }
+    .pip-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 7px 10px; background: rgba(15, 23, 42, 0.92);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+      cursor: move; gap: 6px;
+    }
+    .pip-title { font-size: 12px; font-weight: 600; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pip-actions { display: flex; gap: 4px; align-items: center; }
+    .pip-actions button { padding: 3px 7px; font-size: 11px; border-radius: 6px; }
+    .pip-body {
+      position: relative; background: #020617; aspect-ratio: 16 / 9;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .pip-body video {
+      width: 100%; height: 100%; object-fit: contain; display: block;
+    }
+    .pip-overlay-tag {
+      position: absolute; top: 8px; left: 8px;
+      background: rgba(2, 6, 23, 0.72); border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc; font-size: 10px; padding: 3px 7px; border-radius: 999px;
+      pointer-events: none;
+    }
+    .pip-empty {
+      position: absolute; inset: 0; padding: 14px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; gap: 8px; background: rgba(2, 6, 23, 0.92);
+    }
+    .pip-empty p { font-size: 12px; color: #94a3b8; line-height: 1.45; }
+    .pip-empty code {
+      font-size: 11px; color: #7dd3fc; background: rgba(30, 41, 59, 0.8);
+      padding: 2px 6px; border-radius: 4px; word-break: break-all;
+    }
+
+    /* 底部统一时间轴 */
+    .hud-bottom {
+      position: fixed; bottom: 16px; left: 16px; right: 16px;
+      padding: 10px 14px; z-index: 16;
+    }
+    .timeline-row { display: flex; align-items: center; gap: 10px; }
+    input[type="range"] { flex: 1; accent-color: #38bdf8; cursor: pointer; }
+    .sync-pill {
+      font-size: 11px; padding: 3px 8px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35);
+      white-space: nowrap;
+    }
+    .sync-pill.offline {
+      background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    /* 上传视频模态框 */
+    .modal-mask {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center;
+      z-index: 40;
+    }
+    .modal-mask.open { display: flex; }
+    .modal-box { width: min(460px, calc(100vw - 32px)); padding: 18px; }
+    .form-group { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+    .form-group label { font-size: 12px; color: #cbd5e1; }
+    .form-group input, .form-group select {
+      background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.32); border-radius: 8px;
+      padding: 8px 10px; font-size: 13px;
+    }
+    .modal-status {
+      margin-top: 12px; font-size: 12px; color: #7dd3fc; min-height: 18px; line-height: 1.5;
+    }
+    .modal-status.err { color: #fca5a5; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+    .toast {
+      position: fixed; top: 72px; left: 50%; transform: translateX(-50%);
+      background: rgba(14, 165, 233, 0.94); color: #04111d;
+      padding: 7px 16px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.25s; z-index: 50;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="toast" class="toast"></div>
+
+  <!-- 顶部栏 -->
+  <div class="hud-top">
+    <div class="panel brand">
+      <div class="title">Digitwin 油站 SR 对比工作台</div>
+      <div class="sub" id="scene-subtitle">正在初始化场景列表...</div>
+    </div>
+
+    <div class="panel btn-row">
+      <button id="btn-cam-ipc" class="active">监控视角</button>
+      <button id="btn-cam-sr">SR 斜俯视</button>
+      <button id="btn-cam-top">正顶视</button>
+      <button id="btn-toggle-pip" class="active">视频对比窗</button>
+      <a href="/v3.12-preview.html" style="text-decoration:none;"><button>v3.12 预览</button></a>
+      <a href="/live-m3u8.html" style="text-decoration:none;"><button>实时 m3u8 SR</button></a>
+      <button id="btn-open-upload" class="primary">+ 上传视频生成场景</button>
+    </div>
+  </div>
+
+  <!-- 左侧边栏：场景列表 + 状态 + 目标详情 -->
+  <div class="sidebar">
+    <div class="panel scene-list-panel">
+      <div class="panel-hdr">
+        <h3>油站场景列表 (<span id="scene-count">0</span>)</h3>
+        <button id="btn-refresh-list" style="padding:3px 8px; font-size:11px;">刷新</button>
+      </div>
+      <div class="scene-items" id="scene-list"></div>
+    </div>
+
+    <div class="panel stats-panel">
+      <div class="stat-grid">
+        <div class="stat-card"><div class="stat-val" id="stat-vehicles">0</div><div class="stat-lbl">车辆</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-peds">0</div><div class="stat-lbl">行人</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-hz">5Hz</div><div class="stat-lbl">采样</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-fps">60</div><div class="stat-lbl">FPS</div></div>
+      </div>
+    </div>
+
+    <div class="panel detail-panel">
+      <div class="panel-hdr" style="margin-bottom:6px;">
+        <h3>目标详情 (点击 3D 模型)</h3>
+      </div>
+      <div id="detail-body" style="font-size:12px; color:#94a3b8;">尚未选中目标</div>
+    </div>
+  </div>
+
+  <!-- 画中画同步对比视频小窗 -->
+  <div class="panel pip-window size-md" id="pip-window">
+    <div class="pip-header" id="pip-drag-handle">
+      <div class="pip-title" id="pip-title">原视频同步对比</div>
+      <div class="pip-actions">
+        <button id="btn-pip-bind" title="选择本地 MP4 绑定到当前场景">选视频</button>
+        <button id="btn-pip-size" title="切换小窗尺寸">中</button>
+        <button id="btn-pip-collapse" title="折叠/展开">收起</button>
+      </div>
+    </div>
+    <div class="pip-body">
+      <video id="ref-video" muted playsinline preload="auto"></video>
+      <div class="pip-overlay-tag" id="pip-sync-tag">等待视频</div>
+      <div class="pip-empty" id="pip-empty">
+        <p>未在 <code>web/videos/</code> 中检测到对应原视频：</p>
+        <code id="pip-expected-file">-</code>
+        <p style="font-size:11px;">请将原视频放入 <code>web/videos/</code>，或直接点下方按钮临时关联本地文件同步对比：</p>
+        <button id="btn-pip-bind-center" class="primary">关联本地视频文件</button>
+      </div>
+    </div>
+    <input id="local-video-picker" type="file" accept="video/*" style="display:none;" />
+  </div>
+
+  <!-- 底部统一时间轴 -->
+  <div class="panel hud-bottom">
+    <div class="timeline-row">
+      <button id="btn-play" class="active">暂停</button>
+      <button id="btn-speed">1x</button>
+      <span id="sync-pill" class="sync-pill offline">仅 3D 时钟</span>
+      <input id="timeline" type="range" min="0" max="60" step="0.05" value="0" />
+      <span id="time-label" style="font-size:12px; min-width:96px; text-align:right;">00.0s / 60.0s</span>
+    </div>
+  </div>
+
+  <!-- 上传新视频模态框 -->
+  <div class="modal-mask" id="upload-modal">
+    <div class="panel modal-box">
+      <div class="panel-hdr">
+        <h3>上传油站视频 → YOLO11 + ByteTrack 提取真实轨迹</h3>
+        <button id="btn-close-upload" style="padding:3px 8px;">关闭</button>
+      </div>
+      <div class="form-group">
+        <label>选择视频文件（推荐 720p MP4，10~60 秒）</label>
+        <input id="upload-file" type="file" accept="video/mp4,video/quicktime,video/webm" />
+      </div>
+      <div class="form-group">
+        <label>场景名称</label>
+        <input id="upload-name" type="text" placeholder="例如：测试站 1 号机位（白天）" />
+      </div>
+      <div class="form-group">
+        <label>本地离线 YOLO 模型（首次自动下载权重）</label>
+        <select id="upload-model">
+          <option value="yolo11n.pt">yolo11n.pt（推荐 · 轻量高速）</option>
+          <option value="yolo11s.pt">yolo11s.pt（精度更高）</option>
+        </select>
+      </div>
+      <div class="modal-status" id="upload-status"></div>
+      <div class="modal-footer">
+        <button id="btn-cancel-upload">取消</button>
+        <button id="btn-submit-upload" class="primary">开始上传并解析</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ==================== 1. Three.js 核心初始化 ====================
+    const wrap = document.getElementById('canvas-wrap');
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x070b12);
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x070b12, 0.014);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.2, 200);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI / 2 - 0.05;
+
+    scene.add(new THREE.AmbientLight(0x94a3b8, 0.9));
+    const dirLight = new THREE.DirectionalLight(0xe0f2fe, 1.3);
+    dirLight.position.set(14, 26, 16);
+    scene.add(dirLight);
+
+    const staticGroup = new THREE.Group();
+    const trafficGroup = new THREE.Group();
+    scene.add(staticGroup, trafficGroup);
+
+    const grid = new THREE.GridHelper(60, 60, 0x1e3a5f, 0x0f172a);
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    const groundPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 80),
+      new THREE.MeshStandardMaterial({ color: 0x0b1120, roughness: 0.92 })
+    );
+    groundPlane.rotation.x = -Math.PI / 2;
+    scene.add(groundPlane);
+
+    // ==================== 2. 全局状态 ====================
+    const sceneManifest = [];
+    const sceneCache = new Map();
+    const localVideoBlobMap = new Map(); // sceneId -> objectURL
+    let currentScene = null;
+    let currentCamMode = 'ipc';
+    const targetStates = new Map();
+    let selectedTrackId = null;
+
+    let isPlaying = true;
+    let playSpeed = 1;
+    let simTime = 0;
+    let lastSampleAcc = 0;
+    let videoReady = false;
+
+    const videoEl = document.getElementById('ref-video');
+    const pipEmptyEl = document.getElementById('pip-empty');
+    const pipSyncTag = document.getElementById('pip-sync-tag');
+    const syncPill = document.getElementById('sync-pill');
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    function disposeObject(obj) {
+      obj.traverse(child => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+          else child.material.dispose();
+        }
+      });
+    }
+    function clearGroup(g) {
+      while (g.children.length) {
+        const obj = g.children[0];
+        g.remove(obj);
+        disposeObject(obj);
+      }
+    }
+    function parseColor(val, fallback) {
+      if (typeof val === 'number') return val;
+      if (typeof val === 'string') return new THREE.Color(val).getHex();
+      return fallback;
+    }
+
+    // ==================== 3. 底图构建与目标模型 ====================
+    function buildStaticStation(cfg) {
+      clearGroup(staticGroup);
+      const islandMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
+      const pumpMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.3, roughness: 0.45 });
+      const screenMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x1e40af, emissiveIntensity: 0.4 });
+      const archMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
+      const bollardMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6, roughness: 0.3 });
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5 });
+
+      const canCy = cfg.canopy.cy ?? cfg.canopy.h;
+      const canH = cfg.canopy.cy !== undefined ? cfg.canopy.h : 0.55;
+      const canBottomY = canCy - canH / 2;
+
+      (cfg.islands || []).forEach(isl => {
+        const iw = isl.width ?? 1.3;
+        const ilen = isl.len ?? 5.2;
+        const pZ = isl.pillarZ ?? isl.z;
+        const fArchZ = isl.frontArchZ ?? (isl.z + ilen / 2 - 0.2);
+
+        const base = new THREE.Mesh(new THREE.BoxGeometry(iw, 0.2, ilen), islandMat);
+        base.position.set(isl.x, 0.1, isl.z);
+        staticGroup.add(base);
+
+        // 中央白色立柱
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.45, canBottomY, 0.45), pillarMat);
+        pillar.position.set(isl.x, canBottomY / 2, pZ);
+        staticGroup.add(pillar);
+
+        // 前端红色装饰架
+        const arch = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.75, 0.42), archMat);
+        arch.position.set(isl.x, 1.48, fArchZ);
+        staticGroup.add(arch);
+
+        // 双面加油机（蓝色屏幕朝向 ±X 车道）
+        [pZ + 1.05, pZ - 1.25].forEach(pz => {
+          const pump = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.85, 0.96), pumpMat);
+          pump.position.set(isl.x, 1.12, pz);
+          staticGroup.add(pump);
+          [-0.39, 0.39].forEach(sx => {
+            const scr = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.52, 0.56), screenMat);
+            scr.position.set(isl.x + sx, 1.32, pz);
+            staticGroup.add(scr);
+          });
+        });
+
+        // 前后防撞栏
+        [isl.z + ilen / 2 - 0.12, isl.z - ilen / 2 + 0.12].forEach(bz => {
+          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.85, 10), bollardMat);
+          b.position.set(isl.x, 0.52, bz);
+          staticGroup.add(b);
+        });
+      });
+
+      const canopy = new THREE.Mesh(
+        new THREE.BoxGeometry(cfg.canopy.w, canH, cfg.canopy.d),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, transparent: true, opacity: 0.5 })
+      );
+      canopy.position.set(cfg.canopy.cx ?? 0, canCy, cfg.canopy.cz ?? 0);
+      staticGroup.add(canopy);
+
+      const edge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(cfg.canopy.w, canH, cfg.canopy.d)),
+        new THREE.LineBasicMaterial({ color: parseColor(cfg.canopy.accent, 0xdc2626) })
+      );
+      edge.position.copy(canopy.position);
+      staticGroup.add(edge);
+
+      if (cfg.store) {
+        const st = new THREE.Mesh(
+          new THREE.BoxGeometry(cfg.store.w, cfg.store.h, cfg.store.d),
+          new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 })
+        );
+        st.position.set(cfg.store.x, cfg.store.h / 2, cfg.store.z);
+        staticGroup.add(st);
+
+        const stEdge = new THREE.LineSegments(
+          new THREE.EdgesGeometry(new THREE.BoxGeometry(cfg.store.w, cfg.store.h, cfg.store.d)),
+          new THREE.LineBasicMaterial({ color: parseColor(cfg.store.labelColor, 0x38bdf8) })
+        );
+        stEdge.position.copy(st.position);
+        staticGroup.add(stEdge);
+      }
+    }
+
+    function applyCamera(mode) {
+      if (!currentScene) return;
+      currentCamMode = mode;
+      const c = currentScene.cameras[mode];
+      camera.fov = c.fov || 48;
+      camera.updateProjectionMatrix();
+      camera.position.set(...c.pos);
+      controls.target.set(...c.target);
+      controls.update();
+      ['ipc', 'sr', 'top'].forEach(k => {
+        document.getElementById(`btn-cam-${k}`).classList.toggle('active', k === mode);
+      });
+    }
+
+    function createTargetMesh(kind, subKind) {
+      const grp = new THREE.Group();
+      if (kind === 'pedestrian') {
+        // 1:1 真实 1.70m 贴地分层人形
+        const color = subKind === 'staff' ? 0xfacc15 : 0x38bdf8;
+        const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.22, roughness: 0.5 });
+        const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.82, 10), mat);
+        legs.position.y = 0.41;
+        grp.add(legs);
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.58, 12), mat);
+        torso.position.y = 1.11;
+        grp.add(torso);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), mat);
+        head.position.y = 1.56;
+        grp.add(head);
+        const footRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.18, 0.22, 20),
+          new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+        );
+        footRing.rotation.x = -Math.PI / 2;
+        footRing.position.y = 0.02;
+        grp.add(footRing);
+      } else {
+        const dims = {
+          tanker: [2.45, 2.8, 8.6, 0xf97316],
+          van: [1.95, 2.05, 5.1, 0x94a3b8],
+          pickup: [1.95, 1.75, 5.2, 0x60a5fa],
+          suv: [1.9, 1.65, 4.6, 0x818cf8],
+          ev: [1.82, 1.44, 4.5, 0x34d399],
+          motorcycle: [0.78, 1.1, 2.05, 0xf472b6],
+          car: [1.8, 1.42, 4.4, 0xe2e8f0]
+        }[subKind] || [1.8, 1.42, 4.4, 0xe2e8f0];
+        const [w, h, l, col] = dims;
+
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h * 0.52, l),
+          new THREE.MeshStandardMaterial({ color: col, roughness: 0.35, metalness: 0.4 })
+        );
+        body.position.y = 0.24 + (h * 0.52) / 2;
+        grp.add(body);
+
+        const cabin = new THREE.Mesh(
+          new THREE.BoxGeometry(w * 0.84, h * 0.38, l * 0.5),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.8 })
+        );
+        cabin.position.set(0, 0.24 + h * 0.52 + (h * 0.38) / 2 - 0.04, -l * 0.04);
+        grp.add(cabin);
+
+        // 贴身矩形微光底框（w+0.25m × l+0.25m），不越过车道线
+        const rw = w + 0.25, rl = l + 0.25;
+        const rectEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(rw, 0.02, rl));
+        const rectFrame = new THREE.LineSegments(
+          rectEdges,
+          new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 })
+        );
+        rectFrame.position.y = 0.03;
+        grp.add(rectFrame);
+      }
+      return grp;
+    }
+
+    function shortestAngleLerp(a, b, t) {
+      let diff = ((b - a + 540) % 360) - 180;
+      return (a + diff * t + 360) % 360;
+    }
+
+    function ingestSnapshot(targets) {
+      const now = performance.now();
+      let vCount = 0, pCount = 0;
+      for (const item of targets) {
+        if (item.kind === 'vehicle') vCount++; else pCount++;
+        const pose = { x: item.x, z: item.z, headingDeg: item.headingDeg, ts: now };
+        if (!targetStates.has(item.id)) {
+          const mesh = createTargetMesh(item.kind, item.subKind);
+          mesh.userData.trackId = item.id;
+          mesh.position.set(pose.x, 0, pose.z);
+          mesh.rotation.y = THREE.MathUtils.degToRad(pose.headingDeg);
+          trafficGroup.add(mesh);
+          targetStates.set(item.id, { mesh, prev: pose, curr: pose, lastSeenMs: now, meta: item });
+        } else {
+          const st = targetStates.get(item.id);
+          st.prev = st.curr;
+          st.curr = pose;
+          st.lastSeenMs = now;
+          st.meta = item;
+        }
+      }
+      document.getElementById('stat-vehicles').textContent = vCount;
+      document.getElementById('stat-peds').textContent = pCount;
+    }
+
+    function sampleAt(t) {
+      if (!currentScene) return [];
+      const out = [];
+      for (const tr of currentScene.tracks || []) {
+        const pts = tr.pts;
+        if (!pts || !pts.length) continue;
+        if (t < pts[0][0] || t > pts[pts.length - 1][0]) continue;
+        let seg = 0;
+        for (let i = 0; i < pts.length - 1; i++) {
+          if (t >= pts[i][0] && t <= pts[i + 1][0]) { seg = i; break; }
+        }
+        const [t0, x0, z0, h0] = pts[seg];
+        const [t1, x1, z1, h1] = pts[Math.min(seg + 1, pts.length - 1)];
+        const u = t1 === t0 ? 0 : (t - t0) / (t1 - t0);
+        const x = x0 + (x1 - x0) * u;
+        const z = z0 + (z1 - z0) * u;
+        const h = shortestAngleLerp(h0, h1, u);
+        const spd = t1 === t0 ? 0 : Math.hypot(x1 - x0, z1 - z0) / (t1 - t0);
+        out.push({ id: tr.id, kind: tr.kind, subKind: tr.subKind, x: +x.toFixed(2), z: +z.toFixed(2), headingDeg: +h.toFixed(1), speedMps: +spd.toFixed(2) });
+      }
+      return out;
+    }
+
+    // ==================== 4. 画中画视频同步控制 ====================
+    function setSyncBadge(synced) {
+      videoReady = synced;
+      if (synced) {
+        pipEmptyEl.style.display = 'none';
+        syncPill.textContent = '视频-3D 强同步';
+        syncPill.classList.remove('offline');
+      } else {
+        pipEmptyEl.style.display = 'flex';
+        syncPill.textContent = '仅 3D 时钟';
+        syncPill.classList.add('offline');
+        pipSyncTag.textContent = '未加载视频';
+      }
+    }
+
+    function loadSceneVideo(cfg) {
+      setSyncBadge(false);
+      document.getElementById('pip-title').textContent = `原视频对比 · ${cfg.name}`;
+      document.getElementById('pip-expected-file').textContent = cfg.videoFile || '未指定视频文件';
+
+      const srcUrl = localVideoBlobMap.get(cfg.id) || cfg.videoUrl;
+      videoEl.pause();
+      if (!srcUrl) {
+        videoEl.removeAttribute('src');
+        videoEl.load();
+        return;
+      }
+      videoEl.src = srcUrl;
+      videoEl.playbackRate = playSpeed;
+      videoEl.loop = true;
+      videoEl.load();
+    }
+
+    videoEl.addEventListener('loadedmetadata', () => {
+      setSyncBadge(true);
+      videoEl.currentTime = Math.min(simTime, videoEl.duration || simTime);
+      videoEl.playbackRate = playSpeed;
+      if (isPlaying) videoEl.play().catch(() => {});
+      // 刷新场景列表绿点状态
+      renderSceneList();
+    });
+
+    videoEl.addEventListener('error', () => {
+      setSyncBadge(false);
+    });
+
+    // 手动临时绑定本地视频对比
+    const picker = document.getElementById('local-video-picker');
+    const openPicker = () => picker.click();
+    document.getElementById('btn-pip-bind').onclick = openPicker;
+    document.getElementById('btn-pip-bind-center').onclick = openPicker;
+    picker.onchange = e => {
+      const f = e.target.files[0];
+      if (!f || !currentScene) return;
+      const old = localVideoBlobMap.get(currentScene.id);
+      if (old) URL.revokeObjectURL(old);
+      const url = URL.createObjectURL(f);
+      localVideoBlobMap.set(currentScene.id, url);
+      loadSceneVideo(currentScene);
+      showToast(`已关联本地视频 ${f.name}，开始同步对比`);
+      picker.value = '';
+    };
+
+    // 小窗拖拽
+    const pipWin = document.getElementById('pip-window');
+    const pipHandle = document.getElementById('pip-drag-handle');
+    let dragging = false, dx = 0, dy = 0;
+    pipHandle.addEventListener('pointerdown', e => {
+      if (e.target.tagName === 'BUTTON') return;
+      dragging = true;
+      const rect = pipWin.getBoundingClientRect();
+      dx = e.clientX - rect.left;
+      dy = e.clientY - rect.top;
+      pipWin.style.right = 'auto';
+      pipWin.style.bottom = 'auto';
+      pipWin.style.left = `${rect.left}px`;
+      pipWin.style.top = `${rect.top}px`;
+    });
+    window.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      pipWin.style.left = `${Math.max(8, Math.min(window.innerWidth - 120, e.clientX - dx))}px`;
+      pipWin.style.top = `${Math.max(64, Math.min(window.innerHeight - 90, e.clientY - dy))}px`;
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+
+    // 小窗尺寸与折叠
+    const pipSizes = ['size-sm', 'size-md', 'size-lg'];
+    const pipSizeLabels = ['小', '中', '大'];
+    let pipSizeIdx = 1;
+    document.getElementById('btn-pip-size').onclick = e => {
+      pipWin.classList.remove(pipSizes[pipSizeIdx]);
+      pipSizeIdx = (pipSizeIdx + 1) % pipSizes.length;
+      pipWin.classList.add(pipSizes[pipSizeIdx]);
+      e.target.textContent = pipSizeLabels[pipSizeIdx];
+    };
+    document.getElementById('btn-pip-collapse').onclick = e => {
+      const col = pipWin.classList.toggle('collapsed');
+      e.target.textContent = col ? '展开' : '收起';
+    };
+    document.getElementById('btn-toggle-pip').onclick = e => {
+      const visible = pipWin.style.display !== 'none';
+      pipWin.style.display = visible ? 'none' : 'flex';
+      e.target.classList.toggle('active', !visible);
+    };
+
+    // ==================== 5. 场景列表加载与热切换 ====================
+    function renderSceneList() {
+      const box = document.getElementById('scene-list');
+      document.getElementById('scene-count').textContent = sceneManifest.length;
+      box.innerHTML = '';
+      for (const item of sceneManifest) {
+        const hasVid = Boolean(item.videoAvailable || localVideoBlobMap.has(item.id) || (currentScene?.id === item.id && videoReady));
+        const card = document.createElement('div');
+        card.className = 'scene-card' + (currentScene?.id === item.id ? ' active' : '');
+        card.innerHTML = `
+          <div class="scene-card-top">
+            <span class="scene-name">${item.name}</span>
+            <span class="badge">${item.duration || 30}s · ${item.islandsCount || '?'}岛</span>
+          </div>
+          <div class="scene-meta">
+            <span><span class="dot ${hasVid ? 'ok' : 'wait'}"></span>${hasVid ? '视频已就绪' : '待关联视频'}</span>
+            <span style="max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${item.videoFile || ''}</span>
+          </div>
+        `;
+        card.onclick = () => selectSceneById(item.id);
+        box.appendChild(card);
+      }
+    }
+
+    function activateScene(cfg) {
+      const t0 = performance.now();
+      if (cfg && cfg.sourceMode === 'mog2-test') {
+        cfg = { ...cfg, tracks: [] };
+        showToast('已拒绝非 YOLO 测试轨迹（mog2-test）');
+      }
+      currentScene = cfg;
+      simTime = 0;
+      clearGroup(trafficGroup);
+      targetStates.clear();
+      selectedTrackId = null;
+      buildStaticStation(cfg);
+      applyCamera(currentCamMode);
+      const tl = document.getElementById('timeline');
+      tl.max = cfg.duration || 60;
+      tl.value = 0;
+      document.getElementById('scene-subtitle').textContent = `${cfg.name} · ${cfg.description || ''}`;
+      ingestSnapshot(sampleAt(0));
+      loadSceneVideo(cfg);
+      renderSceneList();
+      showToast(`已切换至 ${cfg.name} (${(performance.now() - t0).toFixed(1)} ms)`);
+    }
+
+    async function selectSceneById(id) {
+      if (sceneCache.has(id)) {
+        activateScene(sceneCache.get(id));
+        return;
+      }
+      const meta = sceneManifest.find(s => s.id === id);
+      if (!meta) return;
+      const res = await fetch(`./scenes/${meta.file}?t=${Date.now()}`);
+      const cfg = await res.json();
+      sceneCache.set(id, cfg);
+      activateScene(cfg);
+    }
+
+    async function refreshSceneList(selectId = null) {
+      try {
+        let list = [];
+        try {
+          const apiRes = await fetch('/api/scenes');
+          if (apiRes.ok) {
+            const payload = await apiRes.json();
+            list = payload.scenes || [];
+          } else {
+            throw new Error('fallback');
+          }
+        } catch {
+          const res = await fetch(`./scenes/manifest.json?t=${Date.now()}`);
+          list = await res.json();
+        }
+        sceneManifest.length = 0;
+        sceneManifest.push(...list);
+        renderSceneList();
+        const targetId = selectId || currentScene?.id || sceneManifest[0]?.id;
+        if (targetId) await selectSceneById(targetId);
+      } catch (err) {
+        document.getElementById('scene-subtitle').textContent = '请先运行 python server.py 打开 http://127.0.0.1:8080';
+      }
+    }
+
+    // ==================== 6. 上传视频生成新场景弹窗 ====================
+    const uploadModal = document.getElementById('upload-modal');
+    const uploadStatus = document.getElementById('upload-status');
+    const openUpload = () => { uploadStatus.textContent = ''; uploadStatus.classList.remove('err'); uploadModal.classList.add('open'); };
+    const closeUpload = () => uploadModal.classList.remove('open');
+
+    document.getElementById('btn-open-upload').onclick = openUpload;
+    document.getElementById('btn-close-upload').onclick = closeUpload;
+    document.getElementById('btn-cancel-upload').onclick = closeUpload;
+
+    document.getElementById('upload-file').onchange = e => {
+      const f = e.target.files[0];
+      const nameInput = document.getElementById('upload-name');
+      if (f && !nameInput.value.trim()) {
+        nameInput.value = f.name.replace(/\.[^.]+$/, '');
+      }
+    };
+
+    document.getElementById('btn-submit-upload').onclick = async () => {
+      const fileInput = document.getElementById('upload-file');
+      const nameInput = document.getElementById('upload-name');
+      const modelSelect = document.getElementById('upload-model');
+      const submitBtn = document.getElementById('btn-submit-upload');
+
+      if (!fileInput.files.length) {
+        uploadStatus.textContent = '请先选择一个视频文件。';
+        uploadStatus.classList.add('err');
+        return;
+      }
+      const fd = new FormData();
+      fd.append('file', fileInput.files[0]);
+      fd.append('name', nameInput.value.trim() || fileInput.files[0].name);
+      fd.append('model', modelSelect.value);
+
+      submitBtn.disabled = true;
+      uploadStatus.classList.remove('err');
+      uploadStatus.textContent = '正在上传视频并调用本地 YOLO11 + ByteTrack 提取真实轨迹，请稍候（约 15~45 秒）...';
+
+      try {
+        const res = await fetch('/api/scenes/upload', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        sceneCache.set(data.scene.id, data.scene);
+        closeUpload();
+        await refreshSceneList(data.scene.id);
+        showToast(`新场景「${data.scene.name}」生成完成并已加载`);
+      } catch (err) {
+        uploadStatus.textContent = `解析失败：${err.message}`;
+        uploadStatus.classList.add('err');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    };
+
+    // ==================== 7. 播放控制与点击拾取 ====================
+    document.getElementById('btn-refresh-list').onclick = () => refreshSceneList();
+    document.getElementById('btn-cam-ipc').onclick = () => applyCamera('ipc');
+    document.getElementById('btn-cam-sr').onclick = () => applyCamera('sr');
+    document.getElementById('btn-cam-top').onclick = () => applyCamera('top');
+
+    document.getElementById('btn-play').onclick = e => {
+      isPlaying = !isPlaying;
+      e.target.textContent = isPlaying ? '暂停' : '播放';
+      if (videoReady) {
+        if (isPlaying) videoEl.play().catch(() => {});
+        else videoEl.pause();
+      }
+    };
+
+    document.getElementById('btn-speed').onclick = e => {
+      playSpeed = playSpeed === 1 ? 2 : playSpeed === 2 ? 4 : 1;
+      e.target.textContent = `${playSpeed}x`;
+      if (videoReady) videoEl.playbackRate = playSpeed;
+    };
+
+    function flushTrafficForSeek(t) {
+      clearGroup(trafficGroup);
+      targetStates.clear();
+      ingestSnapshot(sampleAt(t));
+    }
+    document.getElementById('timeline').oninput = e => {
+      simTime = parseFloat(e.target.value);
+      if (videoReady && !isNaN(videoEl.duration)) {
+        videoEl.currentTime = Math.min(simTime, videoEl.duration);
+      }
+      flushTrafficForSeek(simTime);
+    };
+
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    renderer.domElement.addEventListener('pointerdown', e => {
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(trafficGroup.children, true);
+      if (hits.length) {
+        let obj = hits[0].object;
+        while (obj && !obj.userData.trackId) obj = obj.parent;
+        if (obj) selectedTrackId = obj.userData.trackId;
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ==================== 8. 主循环（视频主时钟强同步 + 5Hz 采样 + 200ms 插值） ====================
+    refreshSceneList();
+
+    let lastFrame = performance.now(), fpsFrames = 0, fpsTimer = performance.now(), prevSimTime = 0;
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastFrame) / 1000, 0.1);
+      lastFrame = now;
+
+      if (currentScene) {
+        const dur = (videoReady && videoEl.duration && isFinite(videoEl.duration))
+          ? videoEl.duration
+          : (currentScene.duration || 60);
+
+        if (isPlaying) {
+          if (videoReady && !videoEl.paused) {
+            simTime = videoEl.currentTime;
+            pipSyncTag.textContent = `同步对比 · ${simTime.toFixed(1)}s (${playSpeed}x)`;
+          } else {
+            simTime = (simTime + dt * playSpeed) % dur;
+          }
+          if (Math.abs(simTime - prevSimTime) > 1.0) {
+            flushTrafficForSeek(simTime);
+          }
+          prevSimTime = simTime;
+          lastSampleAcc += dt;
+          if (lastSampleAcc >= 0.2) {
+            lastSampleAcc = 0;
+            ingestSnapshot(sampleAt(simTime));
+          }
+          const tl = document.getElementById('timeline');
+          tl.max = dur.toFixed(2);
+          tl.value = simTime.toFixed(2);
+          document.getElementById('time-label').textContent = `${simTime.toFixed(1)}s / ${dur.toFixed(1)}s`;
+        }
+      }
+
+      for (const [tid, st] of targetStates.entries()) {
+        if (now - st.lastSeenMs > 1200) {
+          trafficGroup.remove(st.mesh);
+          disposeObject(st.mesh);
+          targetStates.delete(tid);
+          continue;
+        }
+        const span = Math.max(st.curr.ts - st.prev.ts, 200);
+        const alpha = Math.min(Math.max((now - st.curr.ts) / span, 0), 1);
+        st.mesh.position.x = THREE.MathUtils.lerp(st.prev.x, st.curr.x, alpha);
+        st.mesh.position.z = THREE.MathUtils.lerp(st.prev.z, st.curr.z, alpha);
+        st.mesh.rotation.y = THREE.MathUtils.degToRad(shortestAngleLerp(st.prev.headingDeg, st.curr.headingDeg, alpha));
+      }
+
+      const box = document.getElementById('detail-body');
+      if (selectedTrackId && targetStates.has(selectedTrackId)) {
+        const m = targetStates.get(selectedTrackId).meta;
+        box.innerHTML = `
+          <div class="detail-row"><span>匿名 ID</span><span>${m.id}</span></div>
+          <div class="detail-row"><span>类别</span><span>${m.kind} / ${m.subKind}</span></div>
+          <div class="detail-row"><span>站区坐标</span><span>(${m.x}m, ${m.z}m)</span></div>
+          <div class="detail-row"><span>速度 / 朝向</span><span>${m.speedMps} m/s · ${m.headingDeg}°</span></div>
+        `;
+      } else {
+        box.textContent = '尚未选中目标';
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      fpsFrames++;
+      if (now - fpsTimer >= 500) {
+        document.getElementById('stat-fps').textContent = Math.round((fpsFrames * 1000) / (now - fpsTimer));
+        fpsFrames = 0; fpsTimer = now;
+      }
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

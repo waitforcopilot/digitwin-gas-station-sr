@@ -12,8 +12,10 @@
 """
 from __future__ import annotations
 
+import json
 import math
 import os
+import subprocess
 import threading
 import time
 import uuid
@@ -159,6 +161,91 @@ def extract_first_frame_metadata(frame: np.ndarray) -> Dict[str, Any]:
     }
 
 
+def _ffprobe_video_size(url: str) -> Tuple[int, int]:
+    proc = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-tls_verify",
+            "0",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height",
+            "-of",
+            "json",
+            url,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=25,
+        check=False,
+    )
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise RuntimeError(f"ffprobe 无法解析视频流: {proc.stderr.strip() or proc.stdout}")
+    data = json.loads(proc.stdout)
+    stream = data["streams"][0]
+    return int(stream["width"]), int(stream["height"])
+
+
+class FfmpegHttpsCapture:
+    """Linux 云环境 OpenCV FFmpeg 常因 HTTPS 证书校验失败；改用 ffmpeg 子进程管道读帧。"""
+
+    def __init__(self, url: str):
+        self.url = url
+        self.width, self.height = _ffprobe_video_size(url)
+        self.frame_size = self.width * self.height * 3
+        self.proc = subprocess.Popen(
+            [
+                "ffmpeg",
+                "-loglevel",
+                "error",
+                "-tls_verify",
+                "0",
+                "-reconnect",
+                "1",
+                "-reconnect_streamed",
+                "1",
+                "-reconnect_delay_max",
+                "2",
+                "-i",
+                url,
+                "-an",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "bgr24",
+                "pipe:1",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+
+    def isOpened(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None and self.proc.stdout is not None
+
+    def read(self) -> Tuple[bool, Optional[np.ndarray]]:
+        if not self.isOpened():
+            return False, None
+        raw = self.proc.stdout.read(self.frame_size)
+        if not raw or len(raw) != self.frame_size:
+            return False, None
+        frame = np.frombuffer(raw, dtype=np.uint8).reshape((self.height, self.width, 3))
+        return True, frame
+
+    def release(self) -> None:
+        if self.proc is None:
+            return
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        self.proc = None
+
+
 @dataclass
 class LiveTrackState:
     id: str
@@ -217,8 +304,10 @@ class LiveM3U8Session:
         self.use_far_filter = False
         self.use_nms = True
 
-    def _open_capture(self) -> cv2.VideoCapture:
-        # 模拟 QuickTime/AVFoundation 常见 HLS 拉流参数，确保 3 路服务区 m3u8 稳定打开
+    def _open_capture(self):
+        if self.url.lower().startswith("https://"):
+            return FfmpegHttpsCapture(self.url)
+        # 模拟 QuickTime/AVFoundation 常见 HLS 拉流参数，确保服务区 m3u8 在 macOS 稳定打开
         os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
             "user_agent;AppleCoreMedia/1.0.0.21A329 (Macintosh; U; Intel Mac OS X 10_15_7; zh_cn)"
             "|reconnect;1|reconnect_streamed;1|reconnect_delay_max;2"

@@ -3,3 +3,12 @@ __pycache__/
 *.py[cod]
 *$py.class
 .DS_Store
+
+# 运行时缓存与现场首帧（勿提交）
+web/live_cache/*
+!web/live_cache/.gitkeep
+
+# E2E 本地产物（可能含页面/网络追踪，勿入库）
+tests/artifacts/trace.zip
+tests/artifacts/server.log
+tests/artifacts/m3u8_origin_403.txt

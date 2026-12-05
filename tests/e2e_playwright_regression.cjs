@@ -426,7 +426,7 @@ async function runCase3LiveM3u8(page, summary) {
     await safeScreenshot(page, 'e2e_disconnected.png', summary);
 
     const presetResults = [];
-    for (let idx = 0; idx < 3; idx += 1) {
+    for (let idx = 0; idx < presetCount; idx += 1) {
       await page.evaluate((i) => {
         const sel = document.getElementById('preset-select');
         sel.selectedIndex = i;
@@ -435,42 +435,31 @@ async function runCase3LiveM3u8(page, summary) {
 
       const presetConnectPromise = page.waitForResponse(
         (resp) => resp.url().includes('/api/live/connect') && resp.request().method() === 'POST',
-        { timeout: 25000 }
+        { timeout: 45000 }
       );
       await page.click('#btn-connect');
       const presetResp = await presetConnectPromise;
       assert.equal(
         presetResp.status(),
-        502,
-        `Expected preset #${idx} /api/live/connect to return 502, got ${presetResp.status()}`
+        200,
+        `Expected local preset #${idx} /api/live/connect to return 200, got ${presetResp.status()}`
       );
-
       await page.waitForFunction(
         () => {
           const pill = document.getElementById('stage1-pill');
-          return pill && pill.textContent.trim() === '连接失败';
+          const t = pill ? pill.textContent.trim() : '';
+          return t === '待 4 点快标' || /首帧|就绪/.test(t);
         },
+        null,
+        { timeout: 45000 }
+      );
+      await page.click('#btn-disconnect');
+      await page.waitForFunction(
+        () => document.getElementById('stage1-pill')?.textContent.trim() === '已断开',
         null,
         { timeout: 20000 }
       );
-
-      const uiAfterFail = await page.evaluate(() => ({
-        stage1: document.getElementById('stage1-pill')?.textContent.trim(),
-        stVeh: document.getElementById('st-veh')?.textContent.trim(),
-        stPed: document.getElementById('st-ped')?.textContent.trim(),
-        envSummary: document.getElementById('env-summary')?.textContent.trim() || '',
-      }));
-      assert.equal(uiAfterFail.stage1, '连接失败');
-      assert.equal(uiAfterFail.stVeh, '0');
-      assert.equal(uiAfterFail.stPed, '0');
-      assert.strictEqual(
-        uiAfterFail.envSummary,
-        DEFAULT_ENV_SUMMARY,
-        `Expected #env-summary to match DEFAULT_ENV_SUMMARY after preset #${idx} connect fail, got: ${uiAfterFail.envSummary}`
-      );
-      assert.equal(await page.locator('#mjpeg-img').isVisible(), false, `Expected #mjpeg-img hidden after preset #${idx} connect fail`);
-      assert.equal(await page.locator('#pip-placeholder').isVisible(), true, `Expected #pip-placeholder visible after preset #${idx} connect fail`);
-      presetResults.push({ index: idx, status: presetResp.status(), ui: uiAfterFail });
+      presetResults.push({ index: idx, status: presetResp.status() });
     }
 
     caseResult.details.presetFallbackResults = presetResults;

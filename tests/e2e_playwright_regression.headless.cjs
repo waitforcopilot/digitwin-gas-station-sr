@@ -219,7 +219,7 @@ async function runCase3LiveM3u8(page, summary) {
     caseResult.details.canvasSize = canvasSize;
 
     const presetCount = await page.locator('#preset-select option').count();
-    assert.equal(presetCount, 4, `Expected #preset-select option count to be 4, got ${presetCount}`);
+    assert.equal(presetCount, 3, `Expected #preset-select option count to be 3, got ${presetCount}`);
     caseResult.details.presetCount = presetCount;
 
     const localStreamUrl = `${BASE_URL}/videos/3777657-hd_1280_720_60fps.mp4`;
@@ -446,75 +446,41 @@ async function runCase3LiveM3u8(page, summary) {
       await page.click('#btn-connect');
       const presetResp = await presetConnectPromise;
 
-      if (idx === 3) {
-        assert.equal(
-          presetResp.status(),
-          200,
-          `Expected preset #${idx} (路口 D 新 auth_key) /api/live/connect to return 200, got ${presetResp.status()}`
-        );
-        const presetData = await presetResp.json();
-        assert.equal(presetData.ok, true);
-        assert(presetData.sessionId, 'Expected sessionId for preset D connect');
-        await page.waitForFunction(
-          () => {
-            const pill = document.getElementById('stage1-pill');
-            const t = pill ? pill.textContent.trim() : '';
-            return t === '待 4 点快标' || /首帧|就绪/.test(t);
-          },
-          null,
-          { timeout: 45000 }
-        );
-        await safeScreenshot(page, 'e2e_preset_d_m3u8.png', summary);
-        await page.click('#btn-disconnect');
-        await page.waitForFunction(
-          () => document.getElementById('stage1-pill')?.textContent.trim() === '已断开',
-          null,
-          { timeout: 20000 }
-        );
-        presetResults.push({
-          index: idx,
-          status: presetResp.status(),
-          ui: await page.evaluate(() => ({
-            stage1: document.getElementById('stage1-pill')?.textContent.trim(),
-            stVeh: document.getElementById('st-veh')?.textContent.trim(),
-            stPed: document.getElementById('st-ped')?.textContent.trim(),
-          })),
-        });
-        continue;
-      }
-
       assert.equal(
         presetResp.status(),
-        502,
-        `Expected preset #${idx} /api/live/connect to return 502, got ${presetResp.status()}`
+        200,
+        `Expected local preset #${idx} /api/live/connect to return 200, got ${presetResp.status()}`
       );
-
+      const presetData = await presetResp.json();
+      assert.equal(presetData.ok, true);
+      assert(presetData.sessionId, `Expected sessionId for local preset #${idx}`);
       await page.waitForFunction(
         () => {
           const pill = document.getElementById('stage1-pill');
-          return pill && pill.textContent.trim() === '连接失败';
+          const t = pill ? pill.textContent.trim() : '';
+          return t === '待 4 点快标' || /首帧|就绪/.test(t);
         },
+        null,
+        { timeout: 45000 }
+      );
+      if (idx === presetCount - 1) {
+        await safeScreenshot(page, 'e2e_preset_local_m3u8.png', summary);
+      }
+      await page.click('#btn-disconnect');
+      await page.waitForFunction(
+        () => document.getElementById('stage1-pill')?.textContent.trim() === '已断开',
         null,
         { timeout: 20000 }
       );
-
-      const uiAfterFail = await page.evaluate(() => ({
-        stage1: document.getElementById('stage1-pill')?.textContent.trim(),
-        stVeh: document.getElementById('st-veh')?.textContent.trim(),
-        stPed: document.getElementById('st-ped')?.textContent.trim(),
-        envSummary: document.getElementById('env-summary')?.textContent.trim() || '',
-      }));
-      assert.equal(uiAfterFail.stage1, '连接失败');
-      assert.equal(uiAfterFail.stVeh, '0');
-      assert.equal(uiAfterFail.stPed, '0');
-      assert.strictEqual(
-        uiAfterFail.envSummary,
-        DEFAULT_ENV_SUMMARY,
-        `Expected #env-summary to match DEFAULT_ENV_SUMMARY after preset #${idx} connect fail, got: ${uiAfterFail.envSummary}`
-      );
-      assert.equal(await page.locator('#mjpeg-img').isVisible(), false, `Expected #mjpeg-img hidden after preset #${idx} connect fail`);
-      assert.equal(await page.locator('#pip-placeholder').isVisible(), true, `Expected #pip-placeholder visible after preset #${idx} connect fail`);
-      presetResults.push({ index: idx, status: presetResp.status(), ui: uiAfterFail });
+      presetResults.push({
+        index: idx,
+        status: presetResp.status(),
+        ui: await page.evaluate(() => ({
+          stage1: document.getElementById('stage1-pill')?.textContent.trim(),
+          stVeh: document.getElementById('st-veh')?.textContent.trim(),
+          stPed: document.getElementById('st-ped')?.textContent.trim(),
+        })),
+      });
     }
 
     caseResult.details.presetFallbackResults = presetResults;

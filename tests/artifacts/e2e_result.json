@@ -201,7 +201,6 @@
     "/Users/waitforpro/source/digitwin/gas-station/digitwin-gas-station-sr-v3.12/tests/artifacts/e2e_live_m3u8.png",
     "/Users/waitforpro/source/digitwin/gas-station/digitwin-gas-station-sr-v3.12/tests/artifacts/e2e_disconnected.png"
   ],
-  "trace": "/Users/waitforpro/source/digitwin/gas-station/digitwin-gas-station-sr-v3.12/tests/artifacts/trace.zip",
   "pageErrors": [],
   "consoleErrors": [
     "Failed to load resource: the server responded with a status of 404 (Not Found)",

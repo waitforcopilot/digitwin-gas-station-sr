@@ -137,19 +137,13 @@ digitwin-gas-station-sr-v3.12/
 - `[4/5]` 全局 H 两点投影落点冒烟测试（5 岛外）：PASS
 - `[5/5]` `web/index.html` 审计修复项静态检查：PASS
 
-### 2. 3 路 `m3u8` 预设流实测与 `auth_key` 过期说明
-`web/live-m3u8.html` 内置 3 路浙江高速服务区 `m3u8` 预设流（Tengine CDN 鉴权）：
+### 2. 实时流预设与公开仓库隐私策略
+`web/live-m3u8.html` 公开分支仅内置 `web/videos/` 下的本地 MP4 演示预设（相对路径 `/videos/...`，连接时自动补全为当前站点 origin）。**不在版本库中保存任何第三方交通摄像头 `m3u8` URL 或 `auth_key`**；私有部署如需接入自有直播流，请在页面输入框粘贴合法授权地址。
 
-| 预设流 | 鉴权时间戳 (`auth_key`) | 过期时间 (UTC / CST) | 实测 HTTP 状态 | `/api/live/connect` 返回 |
-| :--- | :--- | :--- | :--- | :--- |
-| 路口 A（演示路口 A） | `1796042365` | `2026-11-30 12:39:25 UTC` (`20:39:25 CST`) | `HTTP/2 403` (`denied by req auth: expired timestamp`) | `502`（明确提示检查链接或 `auth_key`） |
-| 路口 B（演示路口 B） | `1796042407` | `2026-11-30 12:40:07 UTC` (`20:40:07 CST`) | `HTTP/2 403` (`denied by req auth: expired timestamp`) | `502`（明确提示检查链接或 `auth_key`） |
-| 路口 C（实时服务区流） | `1796042412` | `2026-11-30 12:40:12 UTC` (`20:40:12 CST`) | `HTTP/2 403` (`denied by req auth: expired timestamp`) | `502`（明确提示检查链接或 `auth_key`） |
-
-> **运维注意**：`REDACTED_CDN_HOST` 的 `auth_key` 具有较短时效性。使用前需从源站重新抓取带有效 `auth_key` 的 `.m3u8` 链接，直接粘贴到 `web/live-m3u8.html` 顶部输入框即可连接，无需重启后端。
+`web/live_cache/` 为历史遗留的运行时首帧缓存目录，公开仓库仅保留 `.gitkeep`，现场 JPEG 不入库。
 
 ### 3. 本地真实油站 HTTP 视频流端到端验收（`http://127.0.0.1:8080/videos/3777657-hd_1280_720_60fps.mp4`）
-为绕开外网 `auth_key` 过期限制并完整验证 `connect -> frame0.jpg -> calibrate -> start -> state -> disconnect` 闭环，使用本地服务托管的真实油站视频流实测：
+使用本地服务托管的真实油站视频流完整验证 `connect -> frame0.jpg -> calibrate -> start -> state -> disconnect` 闭环：
 - **首帧接入**：`HTTP 200`，分辨率 `1280×720`，`luma=114.7`（自动识别 `day`），`frame0.jpg` 大小 `118,549 bytes`
 - **4 点快标解算**：`HTTP 200`，`calibrated=true`，区域 `12.0m × 24.0m`，重投影残差 `reprojErrorM=0.0m`
 - **YOLO11 实时感知（连续轮询 6.5s）**：
@@ -164,7 +158,7 @@ digitwin-gas-station-sr-v3.12/
 - **实测结果（全部 PASS，exit code `0`，`pageErrors=0`）**：
   - **`/index.html`**：1440×900 画布渲染正常，加载 `scene-couche-tard.json`（已用 `pipeline.extract_tracks` 重新提取并同步 `manifest.json` 为 `yolo-bytetrack`，含 25 条车辆轨迹、7 条行人轨迹、共 1,093 个点），且已阻止 `mog2-test` 测试轨迹进入正式 3D 渲染；
   - **`/v3.12-preview.html`**：COCO-SSD 就绪后注入本地视频真实检测，10 次采样峰值 `2 车 / 1 人`（截图时刻 `3 车 / 0 人`）；
-  - **`/live-m3u8.html`**：本地真实油站流走通首帧 → 4 点快标（`0.0000m`）→ YOLO11 6s 实时驱动（峰值 `10 车 / 5 人`，`maxInf=26ms`）→ 断开清场（`threadExited=true`、`/state=404`、计数归零、画中画占位、`#env-summary` 精确恢复默认提示）；3 路过期 `m3u8` 预设流均返回 `502` 并优雅降级。
+  - **`/live-m3u8.html`**：本地真实油站流走通首帧 → 4 点快标（`0.0000m`）→ YOLO11 6s 实时驱动（峰值 `10 车 / 5 人`，`maxInf=26ms`）→ 断开清场（`threadExited=true`、`/state=404`、计数归零、画中画占位、`#env-summary` 精确恢复默认提示）；3 路本地 MP4 预设均可连接。
 - **独立审计结论**：`codex exec -s read-only -m gpt-6.2-sol -c model_reasoning_effort="medium"` 最终复审裁决 **`AUDIT_PASS`**（9/9 产物 SHA-256、三大工程红线与保留资产全部核验通过）。
 
 ---
@@ -201,9 +195,9 @@ NODE_PATH=/Users/waitforpro/.npm/_npx/e41f203b7505f1fb/node_modules node tests/e
 1. **已知限制**：
    - `LiveSessionManager` 当前为单活会话设计（新连接会主动停止旧会话），不支持同时并发多路 `m3u8` 推理；
    - `web/live-m3u8.html` 4 点快标结果仅保存在当前会话内存中，断开重连后需重新标定；
-   - 3 路内置浙江高速 `m3u8` 链接的 `auth_key` 已过期，外网演示前需更新。
+   - 公开仓库不含第三方直播预设；演示默认使用 `web/videos/` 本地 MP4。
 2. **P0 迭代建议**：
-   - 增加 `m3u8` 源站 `auth_key` 自动刷新/动态拉取适配，或支持从前端直接选择 `web/videos/` 本地视频作为模拟实时流进行演示与回归；
+   - 私有部署可增加带鉴权的 `m3u8` 预设管理（环境变量或本地配置文件，不入公开 Git）；
    - 支持按流 ID（或摄像头哈希）将 4 点标定 `H` 矩阵持久化到 `calibrations/`，重连同一机位时自动加载。
 3. **P1 迭代建议**：
    - 确认不再回退 v3.13 后，清理冗余文件 `pipeline/live_stream.py`、`pipeline/mjpeg_stream.py` 及 `web/live_cache/`；

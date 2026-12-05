@@ -139,25 +139,11 @@ Playwright 脚本退出码: `0`（`passed: true`）
 
 ---
 
-## 5. 3 路 m3u8 预设流源站 `403` 脱敏证据与应用级降级验证
+## 5. 预设流回归说明（公开仓库隐私修订）
 
-### 5.1 源站 `HTTP/2 403` 脱敏证据（`tests/artifacts/m3u8_origin_403.txt`，`1.5K`）
-> **独立采集时间**: `Tue, 01 Dec 2026 11:44:29 GMT`（`2026-12-01 22:44:29 AEDT`），使用 `AppleCoreMedia` UA 探测 `web/live-m3u8.html` 中的 3 路预设流（`auth_key` 签名已脱敏，保留 Unix 时间戳）：
+**2026-12-06 修订**：公开仓库已移除 `web/live-m3u8.html` 中第三方交通摄像头 `m3u8` / `auth_key` 预设，以及 `tests/artifacts/m3u8_origin_403.txt`（曾含源站 URL 与鉴权片段）。当前 E2E 改为验证 3 路本地 `/videos/*.mp4` 预设均可 `POST /api/live/connect` 返回 `200` 并正常断开。
 
-| 预设流 | `auth_key` 时间戳 | 源站响应状态 | 关键响应头摘要 |
-| --- | --- | --- | --- |
-| 路口 A（演示路口 A） | `1796042365-0-0-<REDACTED>` | `HTTP/2 403` | `server: Tengine` / `date: Tue, 01 Dec 2026 11:44:29 GMT` / `x-tengine-error: denied by req auth: expired timestamp` |
-| 路口 B（演示路口 B） | `1796042407-0-0-<REDACTED>` | `HTTP/2 403` | `server: Tengine` / `date: Tue, 01 Dec 2026 11:44:29 GMT` / `x-tengine-error: denied by req auth: expired timestamp` |
-| 路口 C（实时服务区流） | `1796042412-0-0-<REDACTED>` | `HTTP/2 403` | `server: Tengine` / `date: Tue, 01 Dec 2026 11:44:29 GMT` / `x-tengine-error: denied by req auth: expired timestamp` |
-
-### 5.2 应用级优雅降级与 `DEFAULT_ENV_SUMMARY` 精确相等实测（`presetFallbackResults`）
-在 `/live-m3u8.html` 中对上述 3 路过期预设流逐一点击连接，后端均返回 `502`，前端界面均正确展示降级状态、无数据残留，且 `#env-summary` 精确等于 `DEFAULT_ENV_SUMMARY`：
-
-| 预设索引 | `/api/live/connect` HTTP 状态 | `#stage1-pill` | `#st-veh` | `#st-ped` | `#env-summary`（`DEFAULT_ENV_SUMMARY` 精确相等） |
-| --- | --- | --- | --- | --- | --- |
-| `0`（路口 A） | `502` | `连接失败` | `0` | `0` | `v3.14 已移除 HSV 盲猜黑箱子与照片贴地。请先点击「① 连接抓首帧」，再点击「② 4 点地面快标 H」完成米制透视标定。` |
-| `1`（路口 B） | `502` | `连接失败` | `0` | `0` | `v3.14 已移除 HSV 盲猜黑箱子与照片贴地。请先点击「① 连接抓首帧」，再点击「② 4 点地面快标 H」完成米制透视标定。` |
-| `2`（路口 C） | `502` | `连接失败` | `0` | `0` | `v3.14 已移除 HSV 盲猜黑箱子与照片贴地。请先点击「① 连接抓首帧」，再点击「② 4 点地面快标 H」完成米制透视标定。` |
+v3.14 首轮有头回归中关于「3 路过期 `m3u8` 返回 `502` 并优雅降级」的记录仅作历史存档；对应脱敏文本与 Playwright `trace.zip` 不再随公开仓库分发（见 `.gitignore`）。
 
 ---
 
@@ -166,7 +152,7 @@ Playwright 脚本退出码: `0`（`passed: true`）
 - **`pageErrors`**: `0` 条（`[]`）
 - **`consoleErrors`**: `4` 条（均为 Case 3 负向验证中预期的服务端响应错误，无未捕获 JS 异常）：
   1. `"Failed to load resource: the server responded with a status of 404 (Not Found)"` —— 断开后主动查询 `GET /api/live/27d1b1efa2/state` 返回 `404`。
-  2~4. `"Failed to load resource: the server responded with a status of 502 (Bad Gateway)"`（共 3 条）—— 3 路过期预设 m3u8 流触发 `POST /api/live/connect` 返回 `502`。
+  2~4. （历史）3 路过期第三方 `m3u8` 预设触发 `502`；公开分支已改为本地 MP4 预设，不再产生此类负向用例。
 
 ---
 
@@ -180,9 +166,9 @@ Playwright 脚本退出码: `0`（`passed: true`）
 | `e2e_live_m3u8.png` | `tests/artifacts/e2e_live_m3u8.png` | `318K` | `1c97bf251959f8d08d2a8ca7b38339e62bb3f1b43c2d333a266a3c64fc2bb2d1` |
 | `e2e_result.json` | `tests/artifacts/e2e_result.json` | `5.5K` | `24f2137a2504b49805b7065ac8c9fa6b8399d56cf5bf6e20da270647934f5d17` |
 | `e2e_v312_preview.png` | `tests/artifacts/e2e_v312_preview.png` | `310K` | `5b194fdd4c5b50e8ac6763b7ee308e46ae04ab398dc631681f16a5733fa10745` |
-| `m3u8_origin_403.txt` | `tests/artifacts/m3u8_origin_403.txt` | `1.5K` | `f0780e76109c51bca0b8da56a5af4cf2a1b21ce9a717229028f477a8f4541e55` |
-| `server.log` | `tests/artifacts/server.log` | `4.7K` | `a6891cc040b9053896cf0cf5f71938c7ea82c9de66633ef6157287ae49bf61d1` |
-| `trace.zip` | `tests/artifacts/trace.zip` | `59M` | `737e974b3d23167da9ddee3febe99d1b234e2f4234b40cccb09d2cf2650d69be` |
+| `m3u8_origin_403.txt` | — | — | **已从公开分支移除**（曾含第三方流 URL） |
+| `server.log` | — | — | **不再入库**（本地 E2E 运行日志） |
+| `trace.zip` | — | — | **不再入库**（Playwright 追踪，可能含页面/网络信息） |
 
 ---
 

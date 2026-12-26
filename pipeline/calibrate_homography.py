@@ -90,27 +90,16 @@ def _normalized_dlt_rank(src: np.ndarray, dst: np.ndarray) -> int:
     return int(np.sum(sv > 1e-7 * sv[0]))
 
 
-def _orient2d(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:
-    return float((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
-
-
-def _segments_strictly_intersect(
-    a: np.ndarray, b: np.ndarray, c: np.ndarray, d: np.ndarray
-) -> bool:
-    o1 = _orient2d(a, b, c)
-    o2 = _orient2d(a, b, d)
-    o3 = _orient2d(c, d, a)
-    o4 = _orient2d(c, d, b)
-    return (o1 * o2 < 0.0) and (o3 * o4 < 0.0)
-
-
-def _is_self_intersecting_quad(pts: np.ndarray) -> bool:
-    if len(pts) != 4:
+def _has_consistent_projective_sign(src: np.ndarray, H: np.ndarray) -> bool:
+    """检查单应矩阵对控制点（或内点）的齐次分母 w 是否全部非零且同号，排除交叉/透视翻转对应。"""
+    w = src[:, 0] * H[2, 0] + src[:, 1] * H[2, 1] + H[2, 2]
+    if w.size == 0 or not np.all(np.isfinite(w)):
         return False
-    p0, p1, p2, p3 = pts[0], pts[1], pts[2], pts[3]
-    return _segments_strictly_intersect(p0, p1, p2, p3) or _segments_strictly_intersect(
-        p1, p2, p3, p0
-    )
+    max_abs = float(np.max(np.abs(w)))
+    if not math.isfinite(max_abs) or max_abs <= 0.0:
+        return False
+    tol = 1e-12 * max_abs
+    return bool(np.all(w > tol) or np.all(w < -tol))
 
 
 def solve_homography(
@@ -143,18 +132,20 @@ def solve_homography(
 
     if _normalized_dlt_rank(src64, dst64) < 8:
         raise ValueError("无法求出有效的单应矩阵，请检查控制点是否共线、重复或分布退化")
-    if _is_self_intersecting_quad(dst64):
-        raise ValueError("地面四个控制点连成的四边形存在自相交，请按顺时针或逆时针顺序重新标定")
 
     H, mask = cv2.findHomography(src, dst, cv2.RANSAC, 3.0)
     if H is None or H.shape != (3, 3) or not np.all(np.isfinite(H)):
         raise ValueError("无法求出有效的单应矩阵，请检查控制点是否共线或分布退化")
+    inlier_src = src64
     if mask is not None:
         inliers = mask.ravel().astype(bool)
         if int(np.count_nonzero(inliers)) < 4 or _normalized_dlt_rank(src64[inliers], dst64[inliers]) < 8:
             raise ValueError("无法求出有效的单应矩阵（有效内点不足或共线退化），请检查控制点分布")
+        inlier_src = src64[inliers]
     if abs(float(np.linalg.det(H))) < 1e-12:
         raise ValueError("无法求出有效的单应矩阵（矩阵奇异或退化），请检查控制点分布")
+    if not _has_consistent_projective_sign(inlier_src, H):
+        raise ValueError("无法求出有效的单应矩阵（控制点对应关系存在交叉或透视翻转），请检查图像点与地面点的一一对应关系")
 
     proj = cv2.perspectiveTransform(src.reshape(-1, 1, 2), H).reshape(-1, 2)
     if not np.all(np.isfinite(proj)):

@@ -142,14 +142,46 @@ class TestSolveHomography(unittest.TestCase):
         self.assertLess(mean_err, 1e-4)
         self.assertLess(max_err, 1e-4)
 
-    def test_self_intersecting_ground_quad(self):
-        image_points = [[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]]
-        # 蝴蝶结顺序：P0-P1 与 P2-P3 或 P1-P2 与 P3-P0 严格相交
-        ground_points = [[0.0, 0.0], [10.0, 10.0], [10.0, 0.0], [0.0, 10.0]]
+    def test_valid_non_perimeter_four_point_orders(self):
+        cases = [
+            (
+                "z_order",
+                [[0.0, 0.0], [100.0, 0.0], [0.0, 100.0], [100.0, 100.0]],
+                [[0.0, 0.0], [10.0, 0.0], [0.0, 10.0], [10.0, 10.0]],
+            ),
+            (
+                "x_order",
+                [[0.0, 0.0], [100.0, 100.0], [100.0, 0.0], [0.0, 100.0]],
+                [[0.0, 0.0], [10.0, 10.0], [10.0, 0.0], [0.0, 10.0]],
+            ),
+        ]
+        expected_H = np.diag([0.1, 0.1, 1.0])
+        for name, image_points, ground_points in cases:
+            with self.subTest(order=name):
+                H, mean_err, max_err = solve_homography(image_points, ground_points)
+                self.assertEqual(H.shape, (3, 3))
+                self.assertTrue(np.allclose(H / H[2, 2], expected_H, atol=1e-5))
+                self.assertLess(mean_err, 1e-4)
+                self.assertLess(max_err, 1e-4)
 
-        with self.assertRaises(ValueError) as ctx:
-            solve_homography(image_points, ground_points)
-        self.assertIn("自相交", str(ctx.exception))
+    def test_mismatched_crossed_correspondences_rejected(self):
+        cases = [
+            (
+                "ordered_image_crossed_ground",
+                [[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]],
+                [[0.0, 0.0], [10.0, 10.0], [10.0, 0.0], [0.0, 10.0]],
+            ),
+            (
+                "crossed_image_ordered_ground",
+                [[0.0, 0.0], [100.0, 100.0], [100.0, 0.0], [0.0, 100.0]],
+                [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+            ),
+        ]
+        for name, image_points, ground_points in cases:
+            with self.subTest(case=name):
+                with self.assertRaises(ValueError) as ctx:
+                    solve_homography(image_points, ground_points)
+                self.assertIn("无法求出有效的单应矩阵", str(ctx.exception))
 
 
 class TestSaveCalibration(unittest.TestCase):

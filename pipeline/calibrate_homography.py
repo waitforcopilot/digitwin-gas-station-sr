@@ -90,6 +90,29 @@ def _normalized_dlt_rank(src: np.ndarray, dst: np.ndarray) -> int:
     return int(np.sum(sv > 1e-7 * sv[0]))
 
 
+def _orient2d(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:
+    return float((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+
+
+def _segments_strictly_intersect(
+    a: np.ndarray, b: np.ndarray, c: np.ndarray, d: np.ndarray
+) -> bool:
+    o1 = _orient2d(a, b, c)
+    o2 = _orient2d(a, b, d)
+    o3 = _orient2d(c, d, a)
+    o4 = _orient2d(c, d, b)
+    return (o1 * o2 < 0.0) and (o3 * o4 < 0.0)
+
+
+def _is_self_intersecting_quad(pts: np.ndarray) -> bool:
+    if len(pts) != 4:
+        return False
+    p0, p1, p2, p3 = pts[0], pts[1], pts[2], pts[3]
+    return _segments_strictly_intersect(p0, p1, p2, p3) or _segments_strictly_intersect(
+        p1, p2, p3, p0
+    )
+
+
 def solve_homography(
     image_points: Sequence[Sequence[float]],
     ground_points: Sequence[Sequence[float]],
@@ -120,6 +143,8 @@ def solve_homography(
 
     if _normalized_dlt_rank(src64, dst64) < 8:
         raise ValueError("无法求出有效的单应矩阵，请检查控制点是否共线、重复或分布退化")
+    if _is_self_intersecting_quad(dst64):
+        raise ValueError("地面四个控制点连成的四边形存在自相交，请按顺时针或逆时针顺序重新标定")
 
     H, mask = cv2.findHomography(src, dst, cv2.RANSAC, 3.0)
     if H is None or H.shape != (3, 3) or not np.all(np.isfinite(H)):

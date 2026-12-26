@@ -142,6 +142,15 @@ class TestSolveHomography(unittest.TestCase):
         self.assertLess(mean_err, 1e-4)
         self.assertLess(max_err, 1e-4)
 
+    def test_self_intersecting_ground_quad(self):
+        image_points = [[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]]
+        # 蝴蝶结顺序：P0-P1 与 P2-P3 或 P1-P2 与 P3-P0 严格相交
+        ground_points = [[0.0, 0.0], [10.0, 10.0], [10.0, 0.0], [0.0, 10.0]]
+
+        with self.assertRaises(ValueError) as ctx:
+            solve_homography(image_points, ground_points)
+        self.assertIn("自相交", str(ctx.exception))
+
 
 class TestSaveCalibration(unittest.TestCase):
     def test_auto_creates_parent_dir_and_preserves_json_schema(self):

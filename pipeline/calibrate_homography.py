@@ -31,10 +31,14 @@ def parse_ground_point(raw: str) -> list[float]:
 
 def prompt_ground_points(
     image_points: Sequence[Sequence[float]],
-    input_fn: Callable[[str], str] = input,
-    print_fn: Callable[[str], None] = print,
+    input_fn: Callable[[str], str] | None = None,
+    print_fn: Callable[[str], None] | None = None,
 ) -> list[list[float]]:
     """依次交互读取与图像点对应的地面米制坐标；单次输错时提示并重试，不丢失已选点。"""
+    if input_fn is None:
+        input_fn = input
+    if print_fn is None:
+        print_fn = print
     ground_pts: list[list[float]] = []
     print_fn(f"已选 {len(image_points)} 个点，请依次输入对应的站区米制坐标 (x z，空格分隔):")
     for idx, pt in enumerate(image_points, 1):
@@ -46,6 +50,44 @@ def prompt_ground_points(
             except ValueError as exc:
                 print_fn(f"  输入无效：{exc}，请重新输入 P{idx}。")
     return ground_pts
+
+
+def _normalize_points(pts: np.ndarray) -> np.ndarray | None:
+    mean = pts.mean(axis=0)
+    shifted = pts - mean
+    rms = float(np.sqrt(np.mean(np.sum(shifted ** 2, axis=1))))
+    if not math.isfinite(rms) or rms < 1e-12:
+        return None
+    return shifted * (math.sqrt(2.0) / rms)
+
+
+def _normalized_dlt_rank(src: np.ndarray, dst: np.ndarray) -> int:
+    src_norm = _normalize_points(src)
+    dst_norm = _normalize_points(dst)
+    if src_norm is None or dst_norm is None:
+        return 0
+
+    n = len(src_norm)
+    design = np.zeros((2 * n, 9), dtype=np.float64)
+    x, y = src_norm[:, 0], src_norm[:, 1]
+    u, v = dst_norm[:, 0], dst_norm[:, 1]
+    design[0::2, 0] = -x
+    design[0::2, 1] = -y
+    design[0::2, 2] = -1.0
+    design[0::2, 6] = u * x
+    design[0::2, 7] = u * y
+    design[0::2, 8] = u
+    design[1::2, 3] = -x
+    design[1::2, 4] = -y
+    design[1::2, 5] = -1.0
+    design[1::2, 6] = v * x
+    design[1::2, 7] = v * y
+    design[1::2, 8] = v
+
+    sv = np.linalg.svd(design, compute_uv=False)
+    if sv.size == 0 or sv[0] <= 0.0:
+        return 0
+    return int(np.sum(sv > 1e-7 * sv[0]))
 
 
 def solve_homography(
@@ -63,19 +105,29 @@ def solve_homography(
         )
 
     try:
-        src = np.asarray(image_points, dtype=np.float32)
-        dst = np.asarray(ground_points, dtype=np.float32)
+        src64 = np.asarray(image_points, dtype=np.float64)
+        dst64 = np.asarray(ground_points, dtype=np.float64)
     except (TypeError, ValueError) as exc:
         raise ValueError("控制点坐标格式无效，无法求解单应矩阵") from exc
 
-    if src.ndim != 2 or src.shape[1] != 2 or dst.ndim != 2 or dst.shape[1] != 2:
+    if src64.ndim != 2 or src64.shape[1] != 2 or dst64.ndim != 2 or dst64.shape[1] != 2:
         raise ValueError("控制点必须为二维坐标列表 [[x, y], ...]，无法求解单应矩阵")
+
+    src = src64.astype(np.float32)
+    dst = dst64.astype(np.float32)
     if not (np.all(np.isfinite(src)) and np.all(np.isfinite(dst))):
         raise ValueError("控制点包含非有限数字（NaN 或 Inf），无法求解单应矩阵")
 
-    H, _ = cv2.findHomography(src, dst, cv2.RANSAC, 3.0)
+    if _normalized_dlt_rank(src64, dst64) < 8:
+        raise ValueError("无法求出有效的单应矩阵，请检查控制点是否共线、重复或分布退化")
+
+    H, mask = cv2.findHomography(src, dst, cv2.RANSAC, 3.0)
     if H is None or H.shape != (3, 3) or not np.all(np.isfinite(H)):
         raise ValueError("无法求出有效的单应矩阵，请检查控制点是否共线或分布退化")
+    if mask is not None:
+        inliers = mask.ravel().astype(bool)
+        if int(np.count_nonzero(inliers)) < 4 or _normalized_dlt_rank(src64[inliers], dst64[inliers]) < 8:
+            raise ValueError("无法求出有效的单应矩阵（有效内点不足或共线退化），请检查控制点分布")
     if abs(float(np.linalg.det(H))) < 1e-12:
         raise ValueError("无法求出有效的单应矩阵（矩阵奇异或退化），请检查控制点分布")
 

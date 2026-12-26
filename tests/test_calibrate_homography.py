@@ -2,9 +2,13 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 import numpy as np
+from pydantic import ValidationError
 
+from pipeline import calibrate_homography
 from pipeline.calibrate_homography import (
+    main,
     parse_ground_point,
     prompt_ground_points,
     save_calibration,
@@ -99,6 +103,45 @@ class TestSolveHomography(unittest.TestCase):
             solve_homography(image_points, ground_points)
         self.assertIn("无法求出有效的单应矩阵", str(ctx.exception))
 
+    def test_three_of_four_collinear_points(self):
+        image_points = [[0.0, 0.0], [10.0, 0.0], [20.0, 0.0], [10.0, 10.0]]
+        ground_points = [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [1.0, 1.0]]
+
+        with self.assertRaises(ValueError) as ctx:
+            solve_homography(image_points, ground_points)
+        self.assertIn("无法求出有效的单应矩阵", str(ctx.exception))
+
+    def test_duplicate_control_points(self):
+        image_points = [[0.0, 0.0], [0.0, 0.0], [100.0, 0.0], [0.0, 100.0]]
+        ground_points = [[0.0, 0.0], [0.0, 0.0], [10.0, 0.0], [0.0, 10.0]]
+
+        with self.assertRaises(ValueError) as ctx:
+            solve_homography(image_points, ground_points)
+        self.assertIn("无法求出有效的单应矩阵", str(ctx.exception))
+
+    def test_five_points_with_three_collinear_succeeds(self):
+        image_points = [
+            [0.0, 0.0],
+            [50.0, 0.0],
+            [100.0, 0.0],
+            [100.0, 100.0],
+            [0.0, 100.0],
+        ]
+        ground_points = [
+            [0.0, 0.0],
+            [5.0, 0.0],
+            [10.0, 0.0],
+            [10.0, 10.0],
+            [0.0, 10.0],
+        ]
+
+        H, mean_err, max_err = solve_homography(image_points, ground_points)
+
+        self.assertEqual(H.shape, (3, 3))
+        self.assertTrue(np.all(np.isfinite(H)))
+        self.assertLess(mean_err, 1e-4)
+        self.assertLess(max_err, 1e-4)
+
 
 class TestSaveCalibration(unittest.TestCase):
     def test_auto_creates_parent_dir_and_preserves_json_schema(self):
@@ -131,10 +174,61 @@ class TestSaveCalibration(unittest.TestCase):
             self.assertEqual(parsed.sceneId, "station-demo")
 
     def test_failed_homography_does_not_create_output_file(self):
+        clicked_points = [(0, 0), (10, 0), (20, 0), (10, 10)]
+        ground_inputs = iter(["0 0", "1 0", "2 0", "1 1"])
+        dummy_frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+        fake_cap = mock.MagicMock()
+        fake_cap.read.return_value = (True, dummy_frame)
+
+        def trigger_clicks(_window_name, on_mouse):
+            for x, y in clicked_points:
+                on_mouse(calibrate_homography.cv2.EVENT_LBUTTONDOWN, x, y, 0, None)
+
         with tempfile.TemporaryDirectory() as tmpdir:
             out_path = Path(tmpdir) / "nested" / "should_not_exist.json"
-            with self.assertRaises(ValueError):
-                solve_homography([[0.0, 0.0], [1.0, 0.0]], [[0.0, 0.0], [1.0, 0.0]])
+            argv = [
+                "calibrate_homography.py",
+                "--video",
+                "web/videos/demo.mp4",
+                "--scene-id",
+                "station-demo",
+                "--out",
+                str(out_path),
+            ]
+            with (
+                mock.patch("sys.argv", argv),
+                mock.patch.object(calibrate_homography.cv2, "VideoCapture", return_value=fake_cap),
+                mock.patch.object(calibrate_homography.cv2, "namedWindow"),
+                mock.patch.object(
+                    calibrate_homography.cv2, "setMouseCallback", side_effect=trigger_clicks
+                ),
+                mock.patch.object(calibrate_homography.cv2, "imshow"),
+                mock.patch.object(calibrate_homography.cv2, "circle"),
+                mock.patch.object(calibrate_homography.cv2, "putText"),
+                mock.patch.object(calibrate_homography.cv2, "waitKey", return_value=ord("s")),
+                mock.patch.object(calibrate_homography.cv2, "destroyAllWindows"),
+                mock.patch("builtins.input", side_effect=lambda _prompt: next(ground_inputs)),
+                mock.patch("builtins.print"),
+            ):
+                with self.assertRaises(ValueError) as ctx:
+                    main()
+            self.assertIn("无法求出有效的单应矩阵", str(ctx.exception))
+            self.assertFalse(out_path.exists())
+            self.assertFalse(out_path.parent.exists())
+
+    def test_save_calibration_validation_failure_does_not_create_output_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_path = Path(tmpdir) / "nested" / "invalid_calib.json"
+            with self.assertRaises(ValidationError):
+                save_calibration(
+                    out_path=out_path,
+                    scene_id="station-demo",
+                    video_path="web/videos/demo.mp4",
+                    resolution=[1920, 1080],
+                    image_points=[[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]],
+                    ground_points=[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+                    homography=np.zeros((2, 2)),
+                )
             self.assertFalse(out_path.exists())
             self.assertFalse(out_path.parent.exists())
 
